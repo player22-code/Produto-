@@ -1,0 +1,22 @@
+name: Install presentation coin asset
+on:
+  push:
+    paths:
+      - '.github/workflows/install-coin.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify the exact CC0 asset
+        run: |
+          mkdir -p assets
+          curl --fail --location --retry 3 https://grab3d.com/dl/coin-stack/coin-stack.glb -o assets/coin-stack.glb
+          echo 'ca95ca214f98b76e7798506f6ee4e707475c0a1cce3ebf26acde4a260008ed2f  assets/coin-stack.glb' | sha256sum -c -
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/coin-stack.glb
+          git diff --cached --quiet || { git commit -m "Add verified Grab3D CC0 coin stack"; git push; }
