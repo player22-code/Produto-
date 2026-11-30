@@ -31,14 +31,18 @@ function choose(i){selected=(i+MODULES.length)%MODULES.length;const m=MODULES[se
 
 panel.querySelector('[data-prev]').onclick=()=>choose(Math.max(0,selected-1));panel.querySelector('[data-next]').onclick=()=>choose(Math.min(MODULES.length-1,selected+1));panel.querySelector('[data-exit]').onclick=close;
 
+
 const voiceMenu=panel.querySelector('.cyVoice'),voiceButton=panel.querySelector('[data-voice]');
-let voices=[],voiceURI='';
-try{voiceURI=localStorage.getItem('nh-cookie-voice')||''}catch{}
-function refreshVoices(){if(!('speechSynthesis'in window))return;const list=speechSynthesis.getVoices();voices=list.filter(v=>/^pt([-_]|$)/i.test(v.lang));if(!voices.length)voices=list.filter(v=>v.default);const score=v=>(/^pt[-_]BR$/i.test(v.lang)?100:0)+(/natural|neural|premium|enhanced|google|microsoft/i.test(v.name)?30:0)+(v.localService?5:0);voices.sort((a,b)=>score(b)-score(a));voiceMenu.replaceChildren();for(const v of voices){const o=document.createElement('option');o.value=v.voiceURI;o.textContent=v.name+' · '+v.lang;voiceMenu.append(o)}if(!voices.length){const o=document.createElement('option');o.textContent='Português padrão';voiceMenu.append(o)}if(voices.some(v=>v.voiceURI===voiceURI))voiceMenu.value=voiceURI;else voiceURI=voices[0]?.voiceURI||''}
-if('speechSynthesis'in window){refreshVoices();speechSynthesis.addEventListener?.('voiceschanged',refreshVoices)}
-function stopVoice(){voiceSpeaking=false;utterance=null;try{window.speechSynthesis?.cancel()}catch{}}
-function speak(){voicePending=false;if(!voiceEnabled||!('speechSynthesis'in window))return;stopVoice();try{const u=new SpeechSynthesisUtterance(MODULES[selected].description);const v=voices.find(v=>v.voiceURI===voiceURI)||voices[0];if(v)u.voice=v;u.lang=v?.lang||'pt-BR';u.rate=.93;u.pitch=1.04;u.volume=.88;utterance=u;u.onstart=()=>{if(utterance===u)voiceSpeaking=true};u.onend=u.onerror=()=>{if(utterance===u){voiceSpeaking=false;utterance=null}};speechSynthesis.speak(u)}catch{}}
-voiceMenu.onchange=()=>{voiceURI=voiceMenu.value;try{localStorage.setItem('nh-cookie-voice',voiceURI)}catch{}voiceEnabled=true;voiceButton.textContent='Voz: ligada';voiceButton.setAttribute('aria-pressed','true');speak()};
+voiceMenu.replaceChildren(new Option('Faber · Português BR','faber'));voiceMenu.disabled=true;
+const faberPlayer=new Audio();faberPlayer.preload='auto';faberPlayer.volume=.88;
+let voiceSerial=0;
+function stopVoice(){voiceSerial++;voiceSpeaking=false;utterance=null;faberPlayer.pause();faberPlayer.onplaying=faberPlayer.onended=faberPlayer.onerror=null;try{faberPlayer.currentTime=0}catch{}try{window.speechSynthesis?.cancel()}catch{}}
+function speak(){voicePending=false;if(!voiceEnabled)return;stopVoice();const token=voiceSerial,number=String(selected+1).padStart(2,'0'),local='./assets/voice-faber/'+number+'.mp3',remote='https://raw.githubusercontent.com/player22-code/Produto-/main/assets/voice-faber/'+number+'.mp3';let fallback=false;
+faberPlayer.onplaying=()=>{if(token===voiceSerial){voiceSpeaking=true;if(status.textContent.startsWith('Voz Faber'))status.textContent=''}};
+faberPlayer.onended=()=>{if(token===voiceSerial)voiceSpeaking=false};
+function blocked(error){if(token!==voiceSerial)return;voiceSpeaking=false;if(error?.name==='NotAllowedError'){status.textContent='Voz Faber: toque em Repetir fala para ouvir.'}else if(!fallback){fallback=true;play(remote)}else{status.textContent='Voz Faber ainda indisponível. A explicação está no balão.'}}
+function play(src){if(token!==voiceSerial)return;faberPlayer.onerror=()=>blocked();faberPlayer.src=src;faberPlayer.play().catch(blocked)}
+play(local)}
 voiceButton.textContent='Voz: ligada';voiceButton.setAttribute('aria-pressed','true');voiceButton.onclick=()=>{voiceEnabled=!voiceEnabled;voiceButton.textContent=voiceEnabled?'Voz: ligada':'Voz: desligada';voiceButton.setAttribute('aria-pressed',String(voiceEnabled));if(voiceEnabled)speak();else stopVoice()};
 panel.querySelector('[data-replay]').onclick=()=>{voiceEnabled=true;voiceButton.textContent='Voz: ligada';voiceButton.setAttribute('aria-pressed','true');speak()};
 panel.querySelector('[data-pause]').onclick=e=>{codePaused=!codePaused;e.currentTarget.textContent=codePaused?'Continuar código':'Pausar código'};

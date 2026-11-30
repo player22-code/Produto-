@@ -1,0 +1,46 @@
+name: Gerar voz Faber do Cookie
+on:
+  push:
+    paths:
+      - '.github/workflows/cookie-faber.yml'
+      - 'scripts/generate-cookie-voice.py'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cookie-faber
+  cancel-in-progress: false
+jobs:
+  synthesize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Piper
+        run: python -m pip install 'piper-tts==1.3.0'
+      - name: Retrieve the exact original Faber files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/faber
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium
+          for file in pt_BR-faber-medium.onnx pt_BR-faber-medium.onnx.json; do
+            curl -fL --retry 3 "$base/$file" -o "/tmp/faber/$file"
+          done
+          cd /tmp/faber
+          printf '%s\n' '75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc  pt_BR-faber-medium.onnx' '6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261  pt_BR-faber-medium.onnx.json' | sha256sum -c -
+      - name: Generate eight narrations
+        run: python scripts/generate-cookie-voice.py
+      - name: Save MP3s to the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/voice-faber
+          if ! git diff --cached --quiet; then
+            git commit -m "Generate Cookie narration with exact Faber voice"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
