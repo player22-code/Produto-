@@ -1,0 +1,1 @@
+Faber original, arquivos verificados por SHA-256. Dicção revisada, ritmo 9% mais lento, envelope de voz a 60 Hz.\n
