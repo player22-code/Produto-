@@ -1,10 +1,16 @@
-// Selected public excerpts from player22-code/nosso-namoro, index.html and patch-game/systems/LevelSystem.js. No user data or credentials.
+// Trechos públicos selecionados de player22-code/nosso-namoro. Sem chaves, credenciais ou dados pessoais.
 export const MODULES = [
   {
     "title": "Autenticação",
     "category": "OAuth / Google",
     "description": "O botão de login inicia a autenticação pelo Google. O site recebe o retorno da sessão. Nenhuma chave ou dado pessoal está sendo exibido.",
     "code": "botao('login-google',async()=>{if(!db)return;const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo}});if(error)throw error;});"
+  },
+  {
+    "title": "Conexão do casal",
+    "category": "Código / Convite",
+    "description": "A pessoa digita o código de outra conta. O site envia uma solicitação de conexão e atualiza a lista de pedidos; nenhum código pessoal real aparece aqui.",
+    "code": "botao('enviar-pedido',async()=>{await rpc('enviar_solicitacao',{codigo_digitado:$('codigo-outra-pessoa').value.trim()});$('codigo-outra-pessoa').value='';aviso('Solicitação enviada! ❤️');await carregarPedidos();});"
   },
   {
     "title": "Galeria",
