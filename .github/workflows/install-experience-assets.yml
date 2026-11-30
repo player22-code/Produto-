@@ -1,0 +1,40 @@
+name: Install interactive experience assets
+on:
+  push:
+    paths:
+      - '.github/workflows/install-experience-assets.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download only hash-verified copies of user-supplied models
+        run: |
+          mkdir -p assets
+          install_asset() {
+            local name="$1" url="$2" hash="$3"
+            if curl -fL --retry 2 --max-time 90 "$url" -o "/tmp/$name.glb" && echo "$hash  /tmp/$name.glb" | sha256sum -c -; then
+              cp "/tmp/$name.glb" "assets/$name.glb"
+            else
+              echo "::warning::Exact asset unavailable: $name"
+            fi
+          }
+          install_asset 'spinning-coin' 'https://grab3d.com/dl/spinning-coin/spinning-coin.glb' '2b829f8c17447ae513af64c52c11ab7e23134ef01aabe5152da60ceee2247f30'
+          install_asset 'gold-bars' 'https://grab3d.com/dl/gold-bars/gold-bars.glb' '341f9cba90a7f62647a25327aff2aea5c5085e8928c8b0b5ce02338b9c1bf224'
+          install_asset 'gold-balance-scale-66497b' 'https://polyfork.dev/cdn/gold-balance-scale-66497b.glb' '4dbf9018307f3d78f96fd04c310fbee47f3287c26cbc50c7bb3b324f63fb8f32'
+          install_asset 'modern-smartphone' 'https://cdn.mint.gg/owned-artifacts/c518199457892fb72669b4d09e6f72cbb579d3cec97dff3c363deb8ef4bee726' '5f60c9c9c683119b64d3b2b56bfb47fadf95577f273f776d345b924183c36ceb'
+          install_asset 'circuit-board' 'https://grab3d.com/dl/circuit-board/circuit-board.glb' 'cd38ec1dc9d4f628e9ec1421a12d0fd61874e91fe499f4556c368c88497a2e0a'
+          install_asset 'cpu' 'https://grab3d.com/dl/cpu/cpu.glb' '2ae66c058d5b01fa09c823f42d486962cde35e85d923d06ac7c05e892579cebe'
+          install_asset 'step-ladder' 'https://grab3d.com/dl/step-ladder/step-ladder.glb' 'a6b10d4891feffb3cf9ffce03f7c6cc9dfb5c185b8c4b2ff3a1aae17773d544d'
+          install_asset 'lasso' 'https://grab3d.com/dl/lasso/lasso.glb' '333eceb23b219b23688a61ae5820d39f59213244cf98d2d39566afa4b144fcfe'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets
+          if ! git diff --cached --quiet; then
+            git commit -m "Add exact hash-verified experience GLB models"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
