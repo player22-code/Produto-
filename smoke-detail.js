@@ -5,12 +5,12 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const VS=`attribute vec2 a; varying vec2 v; void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}`;
 const FS=`precision highp float;
 varying vec2 v;uniform sampler2D field,detail;uniform vec2 grid;uniform vec3 tint;uniform float clock,layer,zoom,wind;
-vec3 density(vec2 p){vec4 f=texture2D(field,clamp(p,0.,1.));return vec3(mix(f.r,f.g,layer)*5.,(f.ba*2.-1.)*.55);}
+vec3 density(vec2 p){vec4 f=texture2D(field,clamp(p,0.,1.));return vec3((exp(mix(f.r,f.g,layer)*2.83321334)-1.),(f.ba*2.-1.)*.55);}
 float octaves(vec2 p){return .50*texture2D(detail,p).r+.25*texture2D(detail,mat2(.8,.6,-.6,.8)*p*2.03).g+.15*texture2D(detail,p*4.13).b+.10*texture2D(detail,mat2(.6,-.8,.8,.6)*p*8.11).r;}
 void main(){
 vec2 uv=v;vec3 d=density(uv);vec2 vel=d.yz;
 vec2 p=(uv-.5)*vec2(grid.x/grid.y,1.);
-vec2 travel=vel*.37+vec2(.007,-.012)*clock;
+vec2 travel=vel*.37+vec2(.003,-.002)*clock;
 vec2 q=(p-travel)*1.85+vec2(layer*.71,layer*.39);
 vec2 curl=vec2(octaves(q*.65+vec2(clock*.016,1.7)),octaves(q*.65+vec2(3.7,-clock*.014)))-.5;
 q+=curl*(.22+wind*.025);
@@ -18,7 +18,7 @@ float n=octaves(q),filament=texture2D(detail,q*5.2+curl*.38).g;
 float fine=smoothstep(.21,.79,n*.85+filament*.15);
 vec2 warp=curl*.018+vel*.014;
 float base=density(uv+warp).x;
-float den=base*mix(.36,1.65,fine);
+float den=pow(max(base,0.),.76)*mix(.34,1.55,fine);
 float shade=density(uv+warp+vec2(-.018,-.022)).x;
 float lit=clamp(.67+(den-shade)*.18+n*.26,.35,1.23);
 float rim=clamp((base-shade)*.35,0.,.30);
