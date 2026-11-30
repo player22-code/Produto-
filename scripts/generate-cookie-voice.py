@@ -1,5 +1,6 @@
 import json, pathlib, wave, subprocess, tempfile, hashlib
 from piper import PiperVoice
+from imageio_ffmpeg import get_ffmpeg_exe
 
 model = pathlib.Path('/tmp/faber/pt_BR-faber-medium.onnx')
 expected = {'pt_BR-faber-medium.onnx':'75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc','pt_BR-faber-medium.onnx.json':'6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261'}
@@ -21,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         with wave.open(str(wav),'rb') as f:
             assert f.getnframes() > f.getframerate()
         mp3 = out / f'{i:02}.mp3'
-        subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i',str(wav),'-af','loudnorm=I=-17:TP=-2:LRA=8','-ac','1','-ar','44100','-codec:a','libmp3lame','-b:a','80k',str(mp3)], check=True)
+        subprocess.run([get_ffmpeg_exe(),'-hide_banner','-loglevel','error','-y','-i',str(wav),'-af','loudnorm=I=-17:TP=-2:LRA=8','-ac','1','-ar','44100','-codec:a','libmp3lame','-b:a','80k',str(mp3)], check=True)
         assert mp3.stat().st_size > 4000
         print(f'{module["title"]}: {mp3.stat().st_size} bytes')
 (out/'README.md').write_text('Cookie: Piper pt_BR-faber-medium. Model source: https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium . Dataset CC0. Original model and config SHA-256 verified against supplied files. Audio generated from the public presentation script.\\n',encoding='utf-8')
