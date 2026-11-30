@@ -1,0 +1,1 @@
+Cookie: Piper pt_BR-faber-medium. Model source: https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium . Dataset CC0. Original model and config SHA-256 verified against supplied files. Audio generated from the public presentation script.\n
