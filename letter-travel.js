@@ -4,45 +4,37 @@ const list=()=>[...document.querySelectorAll('#allSlides .scroll-slide')],reduce
 const overlay=document.createElement('div');overlay.id='nhLetterTravel';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');overlay.innerHTML='<div class="letterMotion"><div class="letterWorld letterOutgoing"></div><div class="letterAperture"><div class="letterWorld letterIncoming"></div></div></div>';document.body.append(overlay);
 const motion=overlay.firstElementChild,outgoing=motion.firstElementChild,aperture=motion.lastElementChild,incoming=aperture.firstElementChild;let destCanvas=null,destPhone=null,destLabel=null,sceneTick=0,activeDestination=null;
 
-// Optical zoom blur: weighted samples of the actual rendered slide, never drawn streaks.
+// Two weighted directional samples, with a sharp live portal on top.
 const NS='http://www.w3.org/2000/svg',XLINK='http://www.w3.org/1999/xlink';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;width:0;height:0;pointer-events:none';
 function svgEl(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));parent.append(e);return e}
 const defs=svgEl('defs',{},svg),filter=svgEl('filter',{id:'nhOpticalZoomBlur',x:0,y:0,width:1,height:1,filterUnits:'objectBoundingBox',primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'},defs);
 const field=svgEl('feImage',{x:0,y:0,width:1,height:1,preserveAspectRatio:'none',result:'vector'},filter);
-const taps=[];let prior='SourceGraphic',weight=1;
-for(let j=1;j<=7;j++){
- const name='motionSample'+j,combined='motionAverage'+j;
- taps.push(svgEl('feDisplacementMap',{in:'SourceGraphic',in2:'vector',scale:0,xChannelSelector:'R',yChannelSelector:'G',result:name},filter));
- svgEl('feComposite',{in:prior,in2:name,operator:'arithmetic',k1:0,k2:weight/(weight+1),k3:1/(weight+1),k4:0,result:combined},filter);prior=combined;weight++;
-}
+const tap=svgEl('feDisplacementMap',{in:'SourceGraphic',in2:'vector',scale:0,xChannelSelector:'R',yChannelSelector:'G',result:'motionSample'},filter);
+svgEl('feComposite',{in:'SourceGraphic',in2:'motionSample',operator:'arithmetic',k1:0,k2:.56,k3:.44,k4:0,result:'motionMix'},filter);
+const tap2=svgEl('feDisplacementMap',{in:'motionMix',in2:'vector',scale:0,xChannelSelector:'R',yChannelSelector:'G',result:'motionSecond'},filter);
+svgEl('feComposite',{in:'motionMix',in2:'motionSecond',operator:'arithmetic',k1:0,k2:.66,k3:.34,k4:0},filter);
 document.body.append(svg);
-const mapCanvas=document.createElement('canvas');mapCanvas.width=96;mapCanvas.height=96;const mapCtx=mapCanvas.getContext('2d');let fieldKey='',lastStrength=0,fieldReady=false;
+const mapCanvas=document.createElement('canvas');mapCanvas.width=48;mapCanvas.height=48;const mapCtx=mapCanvas.getContext('2d');let fieldKey='',lastStrength=0,fieldReady=false,blurSlow=0,blurLast=0,blurOff=false;
 function opticalVector(x,y,cx,cy,W,H){
  const dx=x-cx,dy=y-cy,unit=Math.max(W,H),r=Math.hypot(dx/Math.max(W*.5,1),dy/Math.max(H*.5,1)),fade=ease((r-.19)/.78);
  return [clamp(.5-dx/unit*.5*fade),clamp(.5-dy/unit*.5*fade)]
 }
-function setField(cx,cy,W,H){
- const bx=Math.round(cx/W*24)/24,by=Math.round(cy/H*24)/24,key=W+'x'+H+':'+bx+':'+by;
- if(key===fieldKey&&fieldReady)return;
- fieldKey=key;fieldReady=false;if(!mapCtx)return;
+function setField(W,H){
+ const key=W+'x'+H;if(key===fieldKey&&fieldReady)return;fieldKey=key;fieldReady=false;if(!mapCtx)return;
  const n=mapCanvas.width,img=mapCtx.createImageData(n,n);
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const [r,g]=opticalVector((x+.5)/n*W,(y+.5)/n*H,bx*W,by*H,W,H),i=(y*n+x)*4;
-  img.data[i]=Math.round(r*255);img.data[i+1]=Math.round(g*255);img.data[i+2]=128;img.data[i+3]=255;
- }
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const [r,g]=opticalVector((x+.5)/n*W,(y+.5)/n*H,W*.5,H*.5,W,H),i=(y*n+x)*4;img.data[i]=Math.round(r*255);img.data[i+1]=Math.round(g*255);img.data[i+2]=128;img.data[i+3]=255}
  mapCtx.putImageData(img,0,0);const url=mapCanvas.toDataURL('image/png');field.setAttribute('width',W);field.setAttribute('height',H);field.setAttribute('href',url);field.setAttributeNS(XLINK,'xlink:href',url);fieldReady=true;
 }
-function paintOpticalBlur(p,cx,cy,W,H){
- // Rise and fall with the speed of the camera; the central portal stays almost sharp.
- const energy=ease((p-.06)/.30)*(1-ease((p-.63)/.30)),strength=Math.max(W,H)*.21*energy;
- if(strength<1||!mapCtx){motion.style.filter='none';lastStrength=0;return}
- setField(cx,cy,W,H);
- if(!fieldReady)return;
- if(Math.abs(strength-lastStrength)>.5||lastStrength===0){for(let j=0;j<taps.length;j++)taps[j].setAttribute('scale',String(strength*(j+1)/taps.length));lastStrength=strength}
- motion.style.filter='url(#nhOpticalZoomBlur)';
+function paintOpticalBlur(p,cx,cy,W,H,now){
+ const energy=ease((p-.16)/.22)*(1-ease((p-.64)/.24)),strength=Math.max(W,H)*.18*energy;
+ if(blurLast){const frame=now-blurLast;if(frame>37)blurSlow++;else blurSlow=Math.max(0,blurSlow-1);if(blurSlow>=5)blurOff=true}blurLast=now;
+ if(strength<1||!mapCtx||blurOff){if(lastStrength!==0){motion.style.filter='none';lastStrength=0}return}
+ setField(W,H);if(!fieldReady)return;
+ const value=Math.round(strength/4)*4;
+ if(Math.abs(value-lastStrength)>=4||lastStrength===0){tap.setAttribute('scale',String(value*.72));tap2.setAttribute('scale',String(value*.52));lastStrength=value;motion.style.filter='url(#nhOpticalZoomBlur)'}
 }
-function clearOpticalBlur(){motion.style.filter='none';lastStrength=0;fieldKey='';fieldReady=false}
+function clearOpticalBlur(){motion.style.filter='none';lastStrength=0;blurSlow=0;blurLast=0;blurOff=false}
 
 const nav=document.createElement('div');nav.id='nhSlideNav';nav.hidden=true;nav.setAttribute('aria-label','Navegar entre slides');nav.innerHTML='<button type="button" aria-label="Slide anterior">‹</button><span></span><button type="button" aria-label="Próximo slide">›</button>';document.body.append(nav);
 const prev=nav.firstElementChild,next=nav.lastElementChild,counter=nav.children[1];let busy=false,raf=0,cool=0,touch=null,lastGesture=0,scrollHold=0;
@@ -102,10 +94,10 @@ function captureScene(world,live=false){
  const f=document.getElementById('nh-cinema-frame');let d,fr;try{d=f?.contentDocument;fr=f?.getBoundingClientRect()}catch{}
  const bg=document.createElement('div');bg.className='letterBackdrop';const back=d?.getElementById('backdrop');bg.style.background=back?getComputedStyle(back).background:'radial-gradient(ellipse at 75% 45%,#44205e,#10091b 75%)';world.append(bg);
  const can=d?.getElementById('scene');let snapshot=null;
- if(can&&fr){const r=can.getBoundingClientRect();snapshot=document.createElement('canvas');snapshot.className='letterScene';snapshot.width=can.width;snapshot.height=can.height;Object.assign(snapshot.style,{left:fr.left+r.left+'px',top:fr.top+r.top+'px',width:r.width+'px',height:r.height+'px'});try{snapshot.getContext('2d').drawImage(can,0,0)}catch{}world.append(snapshot)}
+ if(can&&fr){const r=can.getBoundingClientRect();snapshot=document.createElement('canvas');snapshot.className='letterScene';const cap=Math.min(1,850/Math.max(can.width,can.height));snapshot.width=Math.max(1,Math.round(can.width*cap));snapshot.height=Math.max(1,Math.round(can.height*cap));Object.assign(snapshot.style,{left:fr.left+r.left+'px',top:fr.top+r.top+'px',width:r.width+'px',height:r.height+'px'});try{snapshot.getContext('2d').drawImage(can,0,0,snapshot.width,snapshot.height)}catch{}world.append(snapshot)}
  const extras=document.createElement('div');extras.className='letterSceneExtras';world.append(extras);
- function syncExtras(){extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
- syncExtras();return {snapshot,bg,extras,refresh(){if(snapshot&&can){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(can,0,0,snapshot.width,snapshot.height)}catch{}}if(back)bg.style.background=getComputedStyle(back).background;syncExtras()}}
+ let extrasKey='';function syncExtras(){const key=['phoneFace','nhBalanceLabel'].map(id=>{const a=d?.getElementById(id);return a?String(a.classList.contains('live'))+String(a.classList.contains('shown')):''}).join('|');if(key===extrasKey)return;extrasKey=key;extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
+ syncExtras();return {snapshot,bg,extras,refresh(){if(snapshot&&can){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(can,0,0,snapshot.width,snapshot.height)}catch{}}syncExtras()}}
 }
 function finish(){cancelAnimationFrame(raf);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
 function go(j){
@@ -113,7 +105,7 @@ function go(j){
  if(reduce.matches){scrollInstant(destination(a[to]));syncNav();return true}
  const title=a[from].querySelector('h2');if(!title){scrollInstant(destination(a[to]));return true}
  busy=true;document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();
- const origin=scrollY,rect=title.getBoundingClientRect(),center=headerH()+(innerHeight-headerH())*.35,align=Math.max(0,origin+rect.top+rect.height*.5-center),pre=Math.abs(align-origin)>25?280:0,begin=performance.now(),duration=1750,W=innerWidth,H=innerHeight;let geo=null,ready=false,scene=null,sceneLast=0;activeDestination=a[to];
+ const origin=scrollY,rect=title.getBoundingClientRect(),center=headerH()+(innerHeight-headerH())*.35,align=Math.max(0,origin+rect.top+rect.height*.5-center),pre=Math.abs(align-origin)>25?280:0,begin=performance.now(),duration=1750,W=innerWidth,H=innerHeight;let geo=null,ready=false,scene=null,sceneLast=0,animationStart=0;activeDestination=a[to];
  function prepare(){
    scrollInstant(align);geo=textTarget(title);if(!geo){scrollInstant(destination(a[to]));finish();return false}
    outgoing.replaceChildren();incoming.replaceChildren();outgoing.style.width=W+'px';outgoing.style.height=H+'px';outgoing.style.transformOrigin=geo.px+'px '+geo.py+'px';outgoing.style.transform='none';outgoing.style.opacity='1';
@@ -129,17 +121,17 @@ function go(j){
  }
  function frame(now){if(!busy)return;if(!allowed()){finish();return}const elapsed=now-begin;
    if(elapsed<pre){scrollInstant(mix(origin,align,ease(elapsed/pre)));raf=requestAnimationFrame(frame);return}
-   if(!ready&&!prepare())return;
-   const p=clamp((elapsed-pre)/duration),u=ease(clamp(p/.90)),scale=Math.exp(Math.log(geo.maxScale)*u),travel=ease(clamp(p/.62)),cx=mix(geo.px,W*.5,travel),cy=mix(geo.py,H*.5,travel),dx=cx-geo.px,dy=cy-geo.py;
+   if(!ready){if(!prepare())return;animationStart=performance.now();raf=requestAnimationFrame(frame);return}
+   const p=clamp((now-animationStart)/duration),u=ease(clamp(p/.90)),scale=Math.exp(Math.log(geo.maxScale)*u),travel=ease(clamp(p/.62)),cx=mix(geo.px,W*.5,travel),cy=mix(geo.py,H*.5,travel),dx=cx-geo.px,dy=cy-geo.py;
    outgoing.style.transform='translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')';
    const points=geo.points.map(([x,y])=>[(cx+(x-geo.px)*scale),(cy+(y-geo.py)*scale)]);
    aperture.style.clipPath='polygon('+points.map(([x,y])=>x.toFixed(2)+'px '+y.toFixed(2)+'px').join(',')+')';
-   const pw=(geo.right-geo.left)*scale,ph=(geo.bottom-geo.top)*scale;paintOpticalBlur(p,cx,cy,W,H);
+   const pw=(geo.right-geo.left)*scale,ph=(geo.bottom-geo.top)*scale;paintOpticalBlur(p,cx,cy,W,H,now);
    // The whole next slide is visible as a miniature within the actual letter counter.
    // As we pass through the aperture, it grows into the real viewport, not a tunnel.
    const mini=Math.min(1,pw/W*.93,ph/geo.destHeight*.93),settle=ease(clamp((p-.68)/.20)),z=mix(mini,1,settle),tx=mix(cx-W*z*.5,0,settle),ty=mix(cy-geo.destHeight*z*.5,0,settle);
    incoming.style.transform='translate3d('+tx+'px,'+ty+'px,0) scale('+z+')';
-   if(scene&&now-sceneLast>45){sceneLast=now;scene.refresh()}
+   if(scene&&now-sceneLast>85&&(p<.22||p>.48)){sceneLast=now;scene.refresh()}
    if(p>.86){const fade=ease((p-.86)/.14);outgoing.style.opacity=String(1-fade);aperture.style.opacity=String(1-fade)}
    if(p>=1){finish();return}raf=requestAnimationFrame(frame)
  }
