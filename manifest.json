@@ -1,0 +1,68 @@
+{
+  "coin.glb": {
+    "bytes": 829648,
+    "original_bytes": 11437728,
+    "sha256": "0a410011bc476e00eb56d943347a1e0bb1cc39568bc7b5cf38cda960015ae6e2",
+    "optimized_images": 3
+  },
+  "photos.glb": {
+    "bytes": 647796,
+    "original_bytes": 5069368,
+    "sha256": "3e3237aab58396105783a6855b90736f5070e13e0f3759916d9717f05450a6e9",
+    "optimized_images": 1
+  },
+  "camera.glb": {
+    "bytes": 12046360,
+    "original_bytes": 13442792,
+    "sha256": "89fcfc604247569eb46e4e1595994f53da42233c2d2d17664fe26792b27a423c",
+    "optimized_images": 1
+  },
+  "ring.glb": {
+    "bytes": 980428,
+    "original_bytes": 980412,
+    "sha256": "cef8d1331756fce225b75ef1785761893cd783d9fb4bca560b256fd71c5cf5b6",
+    "optimized_images": 0
+  },
+  "heart.glb": {
+    "bytes": 27868,
+    "original_bytes": 27868,
+    "sha256": "7ee5b9d9158d96aad9ba36491ed1e0b6fb5c83fcfc7ab9633b7effefb8829e46",
+    "optimized_images": 0
+  },
+  "server.glb": {
+    "bytes": 2165764,
+    "original_bytes": 7859396,
+    "sha256": "451c21dbbf50609b699afcf3ecdd7d2d642496369d9dea34667be8e75b07344b",
+    "optimized_images": 4
+  },
+  "cloud.glb": {
+    "bytes": 289676,
+    "original_bytes": 289676,
+    "sha256": "e2d14a81d611613582cd695fb9c55de52cd0719d0343150cdce2fe3b48a19a46",
+    "optimized_images": 0
+  },
+  "card.glb": {
+    "bytes": 1651028,
+    "original_bytes": 1651012,
+    "sha256": "d9cc10efe879c39e67c06af02f9fc048af8b5c245f107fd1f84d062c8e8baece",
+    "optimized_images": 0
+  },
+  "chart.glb": {
+    "bytes": 12164,
+    "original_bytes": 12164,
+    "sha256": "ad0b0d93154051763297546d6251414265debeb264c932f765f919583c132bcd",
+    "optimized_images": 0
+  },
+  "quest.glb": {
+    "bytes": 33296,
+    "original_bytes": 33284,
+    "sha256": "1c0dd146cbc169fed4c2fcb17d2bde68567f99abf50020dd74047caf3aad3eb3",
+    "optimized_images": 0
+  },
+  "trophy.glb": {
+    "bytes": 892216,
+    "original_bytes": 892204,
+    "sha256": "6af351d93806bb13fa849d6fb1d4dfb1301b82f0d734f1160d29372b2c647b99",
+    "optimized_images": 0
+  }
+}
