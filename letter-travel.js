@@ -2,7 +2,18 @@
 'use strict';
 const list=()=>[...document.querySelectorAll('#allSlides .scroll-slide')],reduce=matchMedia('(prefers-reduced-motion: reduce)'),clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
 const overlay=document.createElement('div');overlay.id='nhLetterTravel';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');overlay.innerHTML='<div class="letterMotion"><div class="letterWorld letterOutgoing"></div><div class="letterAperture"><div class="letterWorld letterIncoming"></div></div></div>';document.body.append(overlay);
-const motion=overlay.firstElementChild,outgoing=motion.firstElementChild,aperture=motion.lastElementChild,incoming=aperture.firstElementChild;let destCanvas=null,destPhone=null,destLabel=null,sceneTick=0,activeDestination=null;
+const motion=overlay.firstElementChild,outgoing=motion.firstElementChild,aperture=motion.lastElementChild,incoming=aperture.firstElementChild;
+const coinVisual=document.createElement('canvas');coinVisual.width=coinVisual.height=384;coinVisual.className='nhReflectionCoin';coinVisual.hidden=true;coinVisual.setAttribute('aria-hidden','true');motion.append(coinVisual);const coinCtx=coinVisual.getContext('2d');let reflectionKey='',watchdog=0;
+
+function reflectionPose(p,a,W,H){
+ const S=(x)=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10)},travel=S(p/.37),turn=S(p/.41),zoom=S((p-.39)/.57),focus=Math.min(W,H)*.225,final=Math.hypot(W,H)*.64,initial=Math.max(8,a.r);
+ const r=Math.exp(mix(Math.log(mix(initial,focus,travel)),Math.log(final),zoom));
+ const x=mix(a.x,W*.5,travel),y=mix(a.y,H*.5,travel)-Math.sin(Math.PI*travel)*Math.min(35,H*.04);
+ const yaw=mix(a.yaw||0,0,turn)+Math.sin(Math.PI*turn)*.58,spin=mix(a.spin||0,0,turn)+Math.sin(Math.PI*turn)*.10;
+ const reveal=S((p-.29)/.22),open=r*.90,aspect=Math.max(.16,Math.abs(Math.cos(yaw))),z=Math.min(1,2*open/Math.hypot(W,H));
+ return {x,y,r,yaw,spin,reveal,open,aspect,z,alpha:1-S((p-.85)/.12),done:p>=.96};
+}
+let destCanvas=null,destPhone=null,destLabel=null,sceneTick=0,activeDestination=null;
 
 // Two weighted directional samples, with a sharp live portal on top.
 const NS='http://www.w3.org/2000/svg',XLINK='http://www.w3.org/1999/xlink';
@@ -37,13 +48,8 @@ function paintOpticalBlur(p,cx,cy,W,H,now){
 function clearOpticalBlur(){motion.style.filter='none';lastStrength=0;blurSlow=0;blurLast=0;blurOff=false}
 
 const nav=document.createElement('div');nav.id='nhSlideNav';nav.hidden=true;nav.setAttribute('aria-label','Navegar entre slides');nav.innerHTML='<button type="button" aria-label="Slide anterior">‹</button><span></span><button type="button" aria-label="Próximo slide">›</button>';document.body.append(nav);
-const prev=nav.firstElementChild,next=nav.lastElementChild,counter=nav.children[1];let busy=false,raf=0,cool=0,touch=null,lastGesture=0,scrollHold=0,portalMode='auto';
-const modeNames={auto:'Automática',ring:'Aliança',lens:'Lente',photo:'Fotografia',letter:'Letra 3D'};
-const chooser=document.createElement('select');chooser.className='nhPortalSelect';chooser.setAttribute('aria-label','Escolher transição cinematográfica');for(const [k,n] of Object.entries(modeNames))chooser.add(new Option(n,k));try{const saved=localStorage.getItem('nh-portal-mode');if(modeNames[saved])portalMode=saved}catch{}chooser.value=portalMode;chooser.onchange=()=>{portalMode=chooser.value;try{localStorage.setItem('nh-portal-mode',portalMode)}catch{}warm(portalMode)};nav.append(chooser);
-function stageApi(){try{return document.getElementById('nh-cinema-frame')?.contentWindow?.NHRealStage}catch{return null}}
-const assetFor={ring:'ring',lens:'camera',photo:'photos'};
-function warm(mode){const n=assetFor[mode];if(n)stageApi()?.preloadPortal?.(n)}
-function transitionMode(from,to){if(portalMode!=='auto')return portalMode;if(from===0)return to===1?'photo':'lens';if(to===0)return 'lens';if(from===1||from===2)return 'ring';return 'letter'}
+const prev=nav.firstElementChild,next=nav.lastElementChild,counter=nav.children[1];let busy=false,raf=0,cool=0,touch=null,lastGesture=0,scrollHold=0,portalMode='auto';const modes={auto:'Automática',letter:'Letra original',coin:'Reflexo da moeda'};const chooser=document.createElement('select');chooser.className='nhPortalSelect';chooser.setAttribute('aria-label','Escolher transição');for(const [k,n] of Object.entries(modes))chooser.add(new Option(n,k));try{const saved=localStorage.getItem('nh-portal-mode-v31');if(modes[saved])portalMode=saved}catch{}chooser.value=portalMode;chooser.onchange=()=>{portalMode=chooser.value;try{localStorage.setItem('nh-portal-mode-v31',portalMode)}catch{}};nav.append(chooser);
+function transitionMode(from,to){if(portalMode!=='auto')return portalMode;const edge=Math.min(from,to);return [1,3,5,7,9].includes(edge)?'coin':'letter'}
 const palettes=[['#ffb4e7','#bf8aff'],['#b7dcff','#bda3ff'],['#f3a9dc','#c39dff'],['#57dfff','#b580ff'],['#ffd577','#d78c54'],['#ffe1a8','#a572e9'],['#ffd080','#ff9cc3'],['#b8a4ff','#ffd075'],['#eec277','#91e9ff'],['#ff87c7','#c1a3ff'],['#a5f6de','#b4a0ff'],['#ffadcf','#e4d3ff']];
 function headerH(){return document.querySelector('body>header')?.getBoundingClientRect().height||0}
 function current(){const a=list(),y=headerH()+(innerHeight-headerH())*.48;let best=-1,dist=Infinity;for(let j=0;j<a.length;j++){const r=a[j].getBoundingClientRect();if(r.top<=y&&r.bottom>y)return j;const d=Math.min(Math.abs(r.top-y),Math.abs(r.bottom-y));if(d<dist){dist=d;best=j}}return best}
@@ -85,8 +91,7 @@ let cloneSerial=0;
 function copyTree(el){
  const clone=el.cloneNode(true),orig=[el,...el.querySelectorAll('*')],dups=[clone,...clone.querySelectorAll('*')],prefix='nhpv'+(++cloneSerial)+'-',ids=new Map();
  for(let j=0;j<orig.length;j++){const a=orig[j],b=dups[j];if(a.id)ids.set(a.id,prefix+a.id);if(a.id)b.id=prefix+a.id}
- const sampled=orig.map((a,j)=>{const css=getComputedStyle(a),keys=j===0?props:['display','color','font-size','font-weight','font-family','line-height','background-color','border-radius','text-align','opacity','visibility'];return keys.map(k=>[k,css.getPropertyValue(k)])});
- for(let j=0;j<orig.length;j++){const a=orig[j],b=dups[j];for(const [k,v] of sampled[j]){if(v)b.style.setProperty(k,v,'important')}
+ for(let j=0;j<orig.length;j++){const a=orig[j],b=dups[j],css=getComputedStyle(a);for(const k of props){const v=css.getPropertyValue(k);if(v)b.style.setProperty(k,v,'important')}
   for(const name of [...b.getAttributeNames()]){if(/^on/i.test(name))b.removeAttribute(name);else if(name!=='id'){let v=b.getAttribute(name);if(v){v=v.replace(/url\(["']?#([^)"']+)["']?\)/g,(m,id)=>ids.has(id)?'url(#'+ids.get(id)+')':m);if(v[0]==='#'&&ids.has(v.slice(1)))v='#'+ids.get(v.slice(1));b.setAttribute(name,v)}}}
   if(a.tagName==='INPUT'){b.value=a.value;b.checked=a.checked}
   if(a.tagName==='CANVAS'){b.width=a.width;b.height=a.height;try{b.getContext('2d').drawImage(a,0,0)}catch{}}
@@ -101,21 +106,21 @@ function captureScene(world,live=false){
  const f=document.getElementById('nh-cinema-frame');let d,fr;try{d=f?.contentDocument;fr=f?.getBoundingClientRect()}catch{}
  const bg=document.createElement('div');bg.className='letterBackdrop';const back=d?.getElementById('backdrop');bg.style.background=back?getComputedStyle(back).background:'radial-gradient(ellipse at 75% 45%,#44205e,#10091b 75%)';world.append(bg);if(live)aperture.style.background=bg.style.background;else motion.style.background=bg.style.background;bg.style.display='none';
  const sourceCanvas=()=>{const real=d?.getElementById('nhRealScene');return real?.dataset.active==='1'?real:d?.getElementById('scene')};const can=sourceCanvas();let snapshot=null;
- if(can&&fr){const r=can.getBoundingClientRect();snapshot=document.createElement('canvas');snapshot.className='letterScene';const cap=Math.min(1,650/Math.max(can.width,can.height));snapshot.width=Math.max(1,Math.round(can.width*cap));snapshot.height=Math.max(1,Math.round(can.height*cap));Object.assign(snapshot.style,{left:fr.left+r.left+'px',top:fr.top+r.top+'px',width:r.width+'px',height:r.height+'px'});try{snapshot.getContext('2d').drawImage(can,0,0,snapshot.width,snapshot.height)}catch{}world.append(snapshot)}
+ if(can&&fr){const r=can.getBoundingClientRect();snapshot=document.createElement('canvas');snapshot.className='letterScene';const cap=Math.min(1,850/Math.max(can.width,can.height));snapshot.width=Math.max(1,Math.round(can.width*cap));snapshot.height=Math.max(1,Math.round(can.height*cap));Object.assign(snapshot.style,{left:fr.left+r.left+'px',top:fr.top+r.top+'px',width:r.width+'px',height:r.height+'px'});try{snapshot.getContext('2d').drawImage(can,0,0,snapshot.width,snapshot.height)}catch{}world.append(snapshot)}
  const extras=document.createElement('div');extras.className='letterSceneExtras';world.append(extras);
  let extrasKey='';function syncExtras(){const key=['phoneFace','nhBalanceLabel'].map(id=>{const a=d?.getElementById(id);return a?String(a.classList.contains('live'))+String(a.classList.contains('shown')):''}).join('|');if(key===extrasKey)return;extrasKey=key;extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
  syncExtras();return {snapshot,bg,extras,refresh(){const source=sourceCanvas();if(snapshot&&source){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(source,0,0,snapshot.width,snapshot.height)}catch{}}syncExtras()}}
 }
-let watchdog=0;
-function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);window.NHPortal3D?.clear();aperture.style.zIndex='';window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
+function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);coinVisual.hidden=true;coinVisual.style.transform='';coinVisual.style.opacity='';reflectionKey='';motion.classList.remove('coin-reflection');aperture.style.zIndex='';try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
 function go(j){
  const a=list(),from=current(),to=clamp(Math.round(Number(j)),0,a.length-1);if(busy||!allowed()||from<0||from===to||!a[to])return false;
  if(reduce.matches){scrollInstant(destination(a[to]));syncNav();return true}
  const title=a[from].querySelector('h2');if(!title){scrollInstant(destination(a[to]));return true}
+ const mode=transitionMode(from,to);if(mode==='coin')return goCoin(a,from,to);
  busy=true;watchdog=setTimeout(()=>{if(busy){try{if(activeDestination)scrollInstant(destination(activeDestination))}finally{finish()}}},5000);document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();
- const origin=scrollY,rect=title.getBoundingClientRect(),center=headerH()+(innerHeight-headerH())*.35,align=Math.max(0,origin+rect.top+rect.height*.5-center),pre=Math.abs(align-origin)>25?280:0,begin=performance.now(),W=innerWidth,H=innerHeight;let mode=transitionMode(from,to),duration=mode==='letter'?1600:1950,geo=null,ready=false,scene=null,sceneLast=0,animationStart=0,depth3D=false,object3D=false,frozen=false,freezeAfter=0;activeDestination=a[to];
+ const origin=scrollY,rect=title.getBoundingClientRect(),center=headerH()+(innerHeight-headerH())*.35,align=Math.max(0,origin+rect.top+rect.height*.5-center),pre=Math.abs(align-origin)>25?280:0,begin=performance.now(),duration=1750,W=innerWidth,H=innerHeight;let geo=null,ready=false,scene=null,sceneLast=0,animationStart=0;activeDestination=a[to];
  function prepare(){
-   scrollInstant(align);const api=stageApi(),asset=assetFor[mode]?api?.portalAsset?.(assetFor[mode]):null;object3D=!!(asset&&window.NHPortal3D?.startModel(mode,asset,motion,W,H));if(!object3D)mode='letter';geo=object3D?null:textTarget(title);if(!geo&&!object3D){scrollInstant(destination(a[to]));finish();return false}if(!geo)geo={px:W*.65,py:H*.45,left:W*.60,right:W*.70,top:H*.40,bottom:H*.50,points:[]};if(!object3D)depth3D=!!window.NHPortal3D?.startLetter(geo,motion,W,H);if(depth3D||object3D)aperture.style.zIndex='3';
+   scrollInstant(align);geo=textTarget(title);if(!geo){scrollInstant(destination(a[to]));finish();return false}
    outgoing.replaceChildren();incoming.replaceChildren();outgoing.style.width=W+'px';outgoing.style.height=H+'px';outgoing.style.transformOrigin=geo.px+'px '+geo.py+'px';outgoing.style.transform='none';outgoing.style.opacity='1';
    captureScene(outgoing);outgoing.append(cloneSlide(a[from],a[from].getBoundingClientRect().top));const head=cloneHeader();if(head)outgoing.append(head);
    const destHeight=Math.max(H,headerH()+a[to].getBoundingClientRect().height);geo.destHeight=destHeight;
@@ -125,31 +130,69 @@ function go(j){
    scrollInstant(destination(a[to]));
    try{const api=document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema;api?.portalScene?.([5,6,0,1,2,7,8,4,3,9,10,11][to]??11,Number(document.getElementById('qty')?.value||0))}catch{}
    scene=captureScene(incoming,true);incoming.append(dest);if(destHead)incoming.append(destHead);
-   window.NHCoinJourney?.begin(from,to);const hw=Math.max(3,geo.right-geo.left),hh=Math.max(3,geo.bottom-geo.top);geo.maxScale=Math.min(9,Math.max(W/hw,H/hh)*2.8);ready=true;return true
+   window.NHCoinJourney?.begin(from,to);const hw=Math.max(3,geo.right-geo.left),hh=Math.max(3,geo.bottom-geo.top);geo.maxScale=Math.max(W/hw,H/hh)*2.8;ready=true;return true
  }
- function frame(now){try{advance(now)}catch(e){console.warn('Transição recuperada',e);try{if(activeDestination)scrollInstant(destination(activeDestination))}finally{finish()}}}
+ function frame(now){try{advance(now)}catch(e){console.warn('Transição da letra recuperada',e);try{if(activeDestination)scrollInstant(destination(activeDestination))}finally{finish()}}}
  function advance(now){if(!busy)return;if(!allowed()){finish();return}const elapsed=now-begin;
    if(elapsed<pre){scrollInstant(mix(origin,align,ease(elapsed/pre)));raf=requestAnimationFrame(frame);return}
-   if(!ready){if(!prepare())return;animationStart=performance.now();freezeAfter=animationStart+120;raf=requestAnimationFrame(frame);return}
-   if(!frozen&&now>=freezeAfter){try{scene?.refresh();document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(true)}catch{}frozen=true}
-   const p=clamp((now-animationStart)/duration);
-   if(object3D){const q=window.NHPortal3D?.drawModel(p);if(q){outgoing.style.transform='none';outgoing.style.opacity=String(1-ease(p/.30));const complete=ease((p-.82)/.145),pw=q.w,ph=q.h;aperture.style.opacity=String(ease(p/.17));aperture.style.clipPath=q.done?'none':'polygon('+q.points.map(([x,y])=>x.toFixed(2)+'px '+y.toFixed(2)+'px').join(',')+')';const mini=Math.max(.025,Math.min(1,pw/W,ph/geo.destHeight)),z=mix(mini,1,complete),tx=mix(q.cx-W*z*.5,0,complete),ty=mix(q.cy-geo.destHeight*z*.5,0,complete);incoming.style.transform='translate3d('+tx+'px,'+ty+'px,0) scale('+z+')';window.NHCoinJourney?.travel(p,q.cx,q.cy,Math.min(pw,ph));if(p>=1){finish();return}raf=requestAnimationFrame(frame);return}finish();return;}
-   const u=ease(clamp(p/.90)),scale=Math.exp(Math.log(geo.maxScale)*u),travel=ease(clamp(p/.62)),cx=mix(geo.px,W*.5,travel),cy=mix(geo.py,H*.5,travel),dx=cx-geo.px,dy=cy-geo.py;
+   if(!ready){if(!prepare())return;animationStart=performance.now();raf=requestAnimationFrame(frame);return}
+   const p=clamp((now-animationStart)/duration),u=ease(clamp(p/.90)),scale=Math.exp(Math.log(geo.maxScale)*u),travel=ease(clamp(p/.62)),cx=mix(geo.px,W*.5,travel),cy=mix(geo.py,H*.5,travel),dx=cx-geo.px,dy=cy-geo.py;
    outgoing.style.transform='translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')';
-   const solid=depth3D?window.NHPortal3D?.drawLetter(p,cx,cy,scale):null;const points=solid?.points||geo.points.map(([x,y])=>[(cx+(x-geo.px)*scale),(cy+(y-geo.py)*scale)]);
-   aperture.style.clipPath=(p>.82||solid?.done)?'none':'polygon('+points.map(([x,y])=>x.toFixed(2)+'px '+y.toFixed(2)+'px').join(',')+')';
-   const pw=solid?.w||(geo.right-geo.left)*scale,ph=solid?.h||(geo.bottom-geo.top)*scale;window.NHCoinJourney?.travel(p,cx,cy,Math.min(pw,ph));
+   const points=geo.points.map(([x,y])=>[(cx+(x-geo.px)*scale),(cy+(y-geo.py)*scale)]);
+   aperture.style.clipPath='polygon('+points.map(([x,y])=>x.toFixed(2)+'px '+y.toFixed(2)+'px').join(',')+')';
+   const pw=(geo.right-geo.left)*scale,ph=(geo.bottom-geo.top)*scale;window.NHCoinJourney?.travel(p,cx,cy,Math.min(pw,ph));paintOpticalBlur(p,cx,cy,W,H,now);
    // The whole next slide is visible as a miniature within the actual letter counter.
    // As we pass through the aperture, it grows into the real viewport, not a tunnel.
-   const mini=Math.min(1,pw/W*.93,ph/geo.destHeight*.93),settle=ease(clamp((p-.58)/.24)),z=mix(mini,1,settle),tx=mix(cx-W*z*.5,0,settle),ty=mix(cy-geo.destHeight*z*.5,0,settle);
+   const mini=Math.min(1,pw/W*.93,ph/geo.destHeight*.93),settle=ease(clamp((p-.68)/.20)),z=mix(mini,1,settle),tx=mix(cx-W*z*.5,0,settle),ty=mix(cy-geo.destHeight*z*.5,0,settle);
    incoming.style.transform='translate3d('+tx+'px,'+ty+'px,0) scale('+z+')';
-   
-   if(p>.86){const fade=ease((p-.86)/.14);outgoing.style.opacity=String(1-fade);aperture.style.opacity='1'}
+   if(scene&&now-sceneLast>150&&(p<.22||p>.48)){sceneLast=now;scene.refresh()}
+   if(p>.86){const fade=ease((p-.86)/.14);outgoing.style.opacity=String(1-fade);aperture.style.opacity=String(1-fade)}
    if(p>=1){finish();return}raf=requestAnimationFrame(frame)
  }
  raf=requestAnimationFrame(frame);return true
 }
+
+function paintReflectionCoin(q){
+ if(!coinCtx)return;const key=Math.round(q.yaw*25)+':'+Math.round(q.spin*25);if(key===reflectionKey)return;
+ const cv=window.NHGoldCoin?.render({yaw:q.yaw,spin:q.spin,engrave:1,form:1,alpha:1});
+ coinCtx.clearRect(0,0,384,384);
+ if(cv){coinCtx.drawImage(cv,0,0,384,384);reflectionKey=key;return}
+ // The original 3D renderer normally supplies the coin. A lightweight golden
+ // face keeps navigation functional when WebGL is unavailable.
+ coinCtx.save();coinCtx.translate(192,192);coinCtx.rotate(q.spin);coinCtx.scale(Math.max(.15,Math.abs(Math.cos(q.yaw))),1);const g=coinCtx.createLinearGradient(-150,-150,150,150);g.addColorStop(0,'#fff0af');g.addColorStop(.25,'#b57a21');g.addColorStop(.5,'#ffe199');g.addColorStop(.8,'#91601d');g.addColorStop(1,'#efcc74');coinCtx.fillStyle=g;coinCtx.beginPath();coinCtx.arc(0,0,156,0,2*Math.PI);coinCtx.fill();coinCtx.strokeStyle='#ffdf92';coinCtx.lineWidth=4;coinCtx.beginPath();coinCtx.arc(0,0,133,0,2*Math.PI);coinCtx.stroke();coinCtx.restore()
+}
+function goCoin(a,from,to){
+ const W=innerWidth,H=innerHeight,api=()=>{try{return document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema}catch{return null}},group=[5,6,0,1,2,7,8,4,3,9,10,11];let start=0,scene=null,frozen=false,last=0;
+ busy=true;activeDestination=a[to];document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();watchdog=setTimeout(()=>{if(busy){try{scrollInstant(destination(a[to]))}finally{finish()}}},5500);
+ let origin;
+ function fail(e){console.warn('Reflexo recuperado',e);try{scrollInstant(destination(a[to]))}finally{finish()}}
+ try{
+  // Use the journey's actual current pose rather than spawning a second coin.
+  origin=window.NHCoinJourney?.beginReflection?.(from,to)||{x:W*.77,y:H*.64,r:Math.min(W,H)*.065,yaw:0,spin:0};
+  outgoing.replaceChildren();incoming.replaceChildren();outgoing.style.width=W+'px';outgoing.style.height=H+'px';outgoing.style.transformOrigin='50% 50%';outgoing.style.transform='none';outgoing.style.opacity='1';
+  captureScene(outgoing);outgoing.append(cloneSlide(a[from],a[from].getBoundingClientRect().top));const head=cloneHeader();if(head)outgoing.append(head);
+  overlay.hidden=false;motion.classList.add('coin-reflection');coinVisual.hidden=false;aperture.style.zIndex='3';aperture.style.opacity='0';aperture.style.clipPath='circle(0px at 50% 50%)';
+  scrollInstant(destination(a[to]));api()?.portalScene?.(group[to]??11,Number(document.getElementById('qty')?.value||0));const destHeight=Math.max(H,headerH()+a[to].getBoundingClientRect().height);
+  incoming.style.width=W+'px';incoming.style.height=destHeight+'px';incoming.style.transformOrigin='0 0';scene=captureScene(incoming,true);incoming.append(cloneSlide(a[to],a[to].getBoundingClientRect().top));const destHead=cloneHeader();if(destHead)incoming.append(destHead);
+  // Draw the first pose immediately; never show an unpositioned canvas.
+  const first=reflectionPose(0,origin,W,H);paintReflectionCoin(first);coinVisual.style.transform='translate3d('+first.x+'px,'+first.y+'px,0) translate(-50%,-50%) scale('+(first.r*2.72/384)+')';coinVisual.style.opacity='1';
+ }catch(e){fail(e);return true}
+ function frame(now){
+  if(!busy)return;try{if(!allowed()){finish();return}if(!start)start=now;const p=clamp((now-start)/2350),q=reflectionPose(p,origin,W,H);if(!frozen&&p>.16){scene?.refresh();api()?.pause(true);frozen=true}
+   if(now-last>30||!last){paintReflectionCoin(q);last=now}
+   coinVisual.style.transform='translate3d('+q.x.toFixed(2)+'px,'+q.y.toFixed(2)+'px,0) translate(-50%,-50%) scale('+(q.r*2.72/384).toFixed(5)+')';coinVisual.style.opacity=String(q.alpha);
+   const dark=ease((p-.12)/.36);outgoing.style.opacity=String(1-.72*dark);outgoing.style.transform='scale('+(1+.045*dark)+')';
+   const rx=q.open*q.aspect,ry=q.open;aperture.style.opacity=String(q.reveal);aperture.style.clipPath=q.done?'none':'ellipse('+rx.toFixed(2)+'px '+ry.toFixed(2)+'px at '+q.x.toFixed(2)+'px '+q.y.toFixed(2)+'px)';
+   // A real miniature of the destination grows from the coin's face, with the
+   // aperture attached to the same projected coin and no replacement image.
+   const z=Math.max(.025,q.z),tx=q.x-W*z*.5,ty=q.y-H*z*.5;incoming.style.transform='translate3d('+tx.toFixed(2)+'px,'+ty.toFixed(2)+'px,0) scale('+z.toFixed(5)+')';
+   if(p>=1){finish();return}raf=requestAnimationFrame(frame)
+  }catch(e){fail(e)}
+ }
+ raf=requestAnimationFrame(frame);return true
+}
 function step(dir){return go(current()+Math.sign(dir))}
+
 prev.onclick=()=>step(-1);next.onclick=()=>step(1);
 function interactive(e){return !!e.target?.closest?.('input,textarea,select,dialog,#petChat,#nhCyber,#finaleOverlay,#nhSlidePreview')}
 function wheelLimit(y,delta,top,bottom,vh,header,maxDoc){const lo=clamp(top-header,0,maxDoc),hi=clamp(Math.max(lo,bottom-vh),lo,maxDoc);return clamp(y+delta,lo,hi)}
@@ -165,5 +208,5 @@ addEventListener('touchstart',e=>{if(!allowed()||interactive(e)||e.touches.lengt
 addEventListener('touchmove',e=>{if(!touch||!allowed()||e.touches.length!==1)return;if(busy){e.preventDefault();return}const t=e.touches[0],dy=touch.y-t.clientY;if(Math.abs(dy)>32&&Math.abs(dy)>Math.abs(t.clientX-touch.x)*1.4&&((dy>0&&touch.down)||(dy<0&&touch.up))){e.preventDefault();touch=null;step(Math.sign(dy))}},{passive:false});
 addEventListener('touchend',()=>{touch=null},{passive:true});addEventListener('touchcancel',()=>{touch=null},{passive:true});
 addEventListener('scroll',()=>{if(!scrollHold){scrollHold=requestAnimationFrame(()=>{scrollHold=0;syncNav()})}},{passive:true});addEventListener('resize',()=>{if(busy)finish();syncNav()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)finish()});
-window.NHLetterTravel={go,step,current,mode(value){if(!modeNames[value])return false;chooser.value=value;chooser.onchange();return true},get modeName(){return portalMode},get busy(){return busy}};syncNav();
+window.NHLetterTravel={go,step,current,mode(v){if(!modes[v])return false;chooser.value=v;chooser.onchange();return true},get modeName(){return portalMode},get busy(){return busy}};syncNav();
 })();
