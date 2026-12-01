@@ -25,17 +25,42 @@ function configure(renderer,scene){renderer.outputColorSpace=THREE.SRGBColorSpac
 function normalize(src,id){const model=src.clone(true),outer=new THREE.Group(),pivot=new THREE.Group();outer.add(pivot);pivot.add(model);
  if(id==='coin'||id==='card'||id==='quest')pivot.rotation.y=Math.PI/2;
  if(id==='ring')pivot.rotation.x=Math.PI/2;
+ // Original Polaroid mesh is already tilted in its GLB. Transform its own
+ // orthonormal photo axes to screen right/up/front before normalizing it.
+ if(id==='photos')pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(
+ .6160634,.23466012,.7519312,0,
+ .5552161,.54777557,-.6258411,0,
+ -.55874949,.8030421,.2071774,0,
+ 0,0,0,1));
  pivot.updateMatrixWorld(true);let b=new THREE.Box3().setFromObject(pivot),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3()),span=Math.max(size.x,size.y,size.z);if(!Number.isFinite(span)||span<1e-8)throw Error('empty '+id);
  pivot.position.sub(center);outer.scale.setScalar(2/span);outer.updateMatrixWorld(true);
  // Keep GLTF materials and all original texture data. Only improve sampling.
  model.traverse(o=>{if(!o.isMesh)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m)for(const k of Object.keys(m)){const tex=m[k];if(tex?.isTexture){tex.anisotropy=8;tex.needsUpdate=true}}});
  return outer
 }
+async function setPandaPhoto(asset){
+ asset.updateMatrixWorld(true);
+ const faces=[];
+ asset.traverse(m=>{if(m.isMesh&&(m.material?.name==='Frameblinn2SG'||m.name==='Object_3'))faces.push(m)});
+ if(!faces.length)throw Error('Polaroid photo surface not found');
+ const texture=await new THREE.TextureLoader().loadAsync(new URL('./assets/panda-couple.webp?v=26',location.href).href);
+ texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;texture.needsUpdate=true;
+ for(const m of faces){
+  const geometry=m.geometry.clone(),pos=geometry.attributes.position,uv=new Float32Array(pos.count*2),points=[],p=new THREE.Vector3();
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(let j=0;j<pos.count;j++){p.fromBufferAttribute(pos,j).applyMatrix4(m.matrixWorld);points.push([p.x,p.y]);x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y)}
+  if(x1-x0<1e-6||y1-y0<1e-6)throw Error('Invalid photo UV bounds');
+  for(let j=0;j<points.length;j++){uv[2*j]=(points[j][0]-x0)/(x1-x0);uv[2*j+1]=(points[j][1]-y0)/(y1-y0)}
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));m.geometry=geometry;
+  // Only the photographic surface is replaced; the original frame/back stay intact.
+  m.material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,toneMapped:false});
+ }
+}
 function fetchAsset(id){if(cache.has(id))return Promise.resolve(cache.get(id));if(pending.has(id))return pending.get(id);if(failed.has(id)&&performance.now()-failed.get(id)<30000)return Promise.resolve(null);
- const p=sourceFile(id).then(url=>loader.loadAsync(url)).then(g=>{const asset=normalize(g.scene,id);cache.set(id,asset);failed.delete(id);return asset}).catch(err=>{failed.set(id,performance.now());console.info('Modelo original ainda indisponível:',id);return null}).finally(()=>pending.delete(id));pending.set(id,p);return p
+ const p=sourceFile(id).then(url=>loader.loadAsync(url)).then(async g=>{const asset=normalize(g.scene,id);if(id==='photos')await setPandaPhoto(asset);cache.set(id,asset);failed.delete(id);return asset}).catch(err=>{failed.set(id,performance.now());console.info('Modelo original ainda indisponível:',id);return null}).finally(()=>pending.delete(id));pending.set(id,p);return p
 }
 const defs={
- 5:[['photos',1.05,-.60,.46,.15,-.14],['camera',1.03,.67,-.48,.04,.28]],
+ 5:[['photos',1.19,-.67,.53,.17,-.08],['camera',1.03,.73,-.48,.04,.24]],
  6:[['ring',.88,-.68,.18,.04,.29],['ring',.88,.66,.18,.16,-.29],['heart',.43,0,-.72,.35,0]],
  0:[['heart',1.48,0,0,.05,0],['ring',.75,-.93,-.68,-.25,.55],['ring',.75,.93,-.68,-.25,-.55]],
  7:[['server',1.35,-.54,-.17,0,.35],['cloud',.85,.70,.47,.16,-.22]],
@@ -48,11 +73,11 @@ if(embedded){
  let renderer=null,scene=null,camera=null,root=null,lastScene=-1,lastBuilt='',last=0,unavailable=false,active=false,width=0,height=0;const original=document.getElementById('scene');
  function init(){if(renderer)return true;if(unavailable||!original)return false;try{renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});renderer.domElement.id='nhRealScene';renderer.domElement.setAttribute('aria-hidden','true');renderer.domElement.style.cssText='position:fixed;pointer-events:none;display:none;z-index:-1';original.after(renderer.domElement);scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(34,1,.1,60);root=new THREE.Group();scene.add(root);configure(renderer,scene);return true}catch(e){unavailable=true;console.warn('GLB renderer unavailable',e);return false}}
  function hide(){if(renderer){renderer.domElement.style.display='none';renderer.domElement.dataset.active='0'}active=false}
- function build(id){const def=defs[id],key=id+':'+def.map(a=>cache.has(a[0])?'1':'0').join('');if(key===lastBuilt)return;lastBuilt=key;root.clear();def.forEach(([name,scale,x,y,z,rot],j)=>{const source=cache.get(name);if(!source)return;const object=source.clone(true);const group=new THREE.Group();group.add(object);group.position.set(x,y,z);group.rotation.set(0,rot,j===0?-.035:.035);group.scale.setScalar(scale);root.add(group)})}
+ function build(id){const def=defs[id],key=id+':'+def.map(a=>cache.has(a[0])?'1':'0').join('');if(key===lastBuilt)return;lastBuilt=key;root.clear();def.forEach(([name,scale,x,y,z,rot],j)=>{const source=cache.get(name);if(!source)return;const object=source.clone(true);const group=new THREE.Group();group.add(object);group.position.set(x,y,z);group.rotation.set(0,rot,name==='photos'?.17:j===0?-.035:.035);group.scale.setScalar(scale);root.add(group)})}
  function draw(id,now,quality=.8){const def=defs[id];if(!def){hide();return false}for(const [name] of def)if(!cache.has(name)&&!pending.has(name))fetchAsset(name);
  if(!cache.has(def[0][0])||!init()){hide();return false}
  build(id);const r=original.getBoundingClientRect();if(r.width<4||r.height<4){hide();return false}const cv=renderer.domElement;cv.style.display='block';cv.dataset.active='1';if(width!==Math.round(r.width)||height!==Math.round(r.height)){width=Math.round(r.width);height=Math.round(r.height);Object.assign(cv.style,{left:r.left+'px',top:r.top+'px',width:width+'px',height:height+'px'});renderer.setPixelRatio(Math.max(1,Math.min(1.75,devicePixelRatio||1,1800/Math.max(width,height))));renderer.setSize(width,height,false);camera.aspect=width/height;camera.position.set(0,0,7.6/Math.min(1,camera.aspect));camera.updateProjectionMatrix()}else{cv.style.left=r.left+'px';cv.style.top=r.top+'px'}
- if(id!==lastScene||now-last>1000/30-2||!active){last=now;lastScene=id;active=true;const t=now/1000;root.rotation.y=matchMedia('(prefers-reduced-motion:reduce)').matches?0:Math.sin(t*.75)*.28;root.position.y=Math.sin(t*.95)*.085;root.children.forEach((g,j)=>{g.rotation.x=Math.sin(t*.7+j)*.04});renderer.render(scene,camera)}
+ if(id!==lastScene||now-last>1000/30-2||!active){last=now;lastScene=id;active=true;const t=now/1000;root.rotation.y=matchMedia('(prefers-reduced-motion:reduce)').matches?0:Math.sin(t*.75)*(id===5?.10:.28);root.position.y=Math.sin(t*.95)*.085;root.children.forEach((g,j)=>{g.rotation.x=Math.sin(t*.7+j)*.04});renderer.render(scene,camera)}
  return true}
  window.NHRealStage={draw,hide,get active(){return active}};
 }else{
