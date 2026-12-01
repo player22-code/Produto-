@@ -7,13 +7,16 @@ const files={coin:'coin.glb',photos:'photos.glb',camera:'camera.glb',ring:'ring.
 // Prefer the original, byte-for-byte user assets over the prior resized-texture versions.
 const originals={coin:['cc0_-_gold_coin_blank.glb',11437728],photos:['polaroid_photo_sample.glb',5069368],camera:['polaroid_camera.glb',13442792],ring:['gold_ring.glb',980412],heart:['pinkdiamond.glb',27868],server:['server_rack.glb',7859396],cloud:['cloud-3d-icon.glb',289676],card:['credit_card.glb',1651012],chart:['Untitled.glb',12164],quest:['quest_marker.glb',33284],trophy:['trophy_cup_001.glb',892204]};
 const loader=new GLTFLoader(),cache=new Map(),pending=new Map(),failed=new Map();
+// Load user uploads from the repository root, retaining original material data.
+// Also support the original filenames if those are uploaded without renaming.
 async function sourceFile(id){
- const [name,size]=originals[id],canonical='assets/real-models/'+files[id],paths=[canonical,'assets/original-models/'+files[id],'assets/real-models/'+name,'assets/'+name,name,files[id]];
- const unique=[...new Set(paths)],checks=await Promise.all(unique.map(async path=>{try{const url=new URL('./'+path+'?v=original24',location.href),r=await fetch(url,{method:'HEAD',cache:'no-cache'});return r.ok?{url:url.href,size:Number(r.headers.get('content-length')||0)}:null}catch{return null}}));
- const exact=checks.find(x=>x?.size===size);
- if(exact)return exact.url;
- // Fall back to the canonical model until its exact original is uploaded.
- return new URL('./'+canonical+'?v=original24',location.href).href
+ const [name]=originals[id];
+ const paths=[name,files[id],'assets/real-models/'+files[id]];
+ for(const path of [...new Set(paths)]){
+  const url=new URL('./'+path+'?v=root25',location.href);
+  try{const response=await fetch(url,{method:'HEAD',cache:'no-cache'});if(response.ok)return url.href}catch{}
+ }
+ throw new Error('Modelo não encontrado na raiz: '+id)
 }
 function configure(renderer,scene){renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;renderer.setClearColor(0x000000,0);
  const pmrem=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment();scene.environment=pmrem.fromScene(room,.05).texture;room.dispose();pmrem.dispose();
