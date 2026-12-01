@@ -6,12 +6,12 @@ const motion=overlay.firstElementChild,outgoing=motion.firstElementChild,apertur
 const coinVisual=document.createElement('canvas');coinVisual.width=coinVisual.height=384;coinVisual.className='nhReflectionCoin';coinVisual.hidden=true;coinVisual.setAttribute('aria-hidden','true');motion.append(coinVisual);const coinCtx=coinVisual.getContext('2d');let reflectionKey='',watchdog=0;
 
 function reflectionPose(p,a,W,H){
- const S=(x)=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10)},travel=S(p/.37),turn=S(p/.41),zoom=S((p-.39)/.57),focus=Math.min(W,H)*.225,final=Math.hypot(W,H)*.64,initial=Math.max(8,a.r);
+ const S=(x)=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10)},travel=S(p/.37),turn=S(p/.41),zoom=S((p-.39)/.57),focus=Math.min(W,H)*.225,final=Math.hypot(W,H)*.66,initial=Math.max(8,a.r);
  const r=Math.exp(mix(Math.log(mix(initial,focus,travel)),Math.log(final),zoom));
  const x=mix(a.x,W*.5,travel),y=mix(a.y,H*.5,travel)-Math.sin(Math.PI*travel)*Math.min(35,H*.04);
  const yaw=mix(a.yaw||0,0,turn)+Math.sin(Math.PI*turn)*.58,spin=mix(a.spin||0,0,turn)+Math.sin(Math.PI*turn)*.10;
- const reveal=S((p-.29)/.22),open=r*.90,aspect=Math.max(.16,Math.abs(Math.cos(yaw))),z=Math.min(1,2*open/Math.hypot(W,H));
- return {x,y,r,yaw,spin,reveal,open,aspect,z,alpha:1-S((p-.85)/.12),done:p>=.96};
+ const reveal=S((p-.23)/.42),open=r*.86,aspect=Math.max(.16,Math.abs(Math.cos(yaw))),z=Math.min(1,2*open/Math.hypot(W,H));
+ return {x,y,r,yaw,spin,reveal,open,aspect,z,alpha:1-S((p-.89)/.09),done:p>=.96};
 }
 let destCanvas=null,destPhone=null,destLabel=null,sceneTick=0,activeDestination=null;
 
@@ -49,7 +49,7 @@ function clearOpticalBlur(){motion.style.filter='none';lastStrength=0;blurSlow=0
 
 const nav=document.createElement('div');nav.id='nhSlideNav';nav.hidden=true;nav.setAttribute('aria-label','Navegar entre slides');nav.innerHTML='<button type="button" aria-label="Slide anterior">‹</button><span></span><button type="button" aria-label="Próximo slide">›</button>';document.body.append(nav);
 const prev=nav.firstElementChild,next=nav.lastElementChild,counter=nav.children[1];let busy=false,raf=0,cool=0,touch=null,lastGesture=0,scrollHold=0,portalMode='auto';const modes={auto:'Automática',letter:'Letra original',coin:'Reflexo da moeda'};const chooser=document.createElement('select');chooser.className='nhPortalSelect';chooser.setAttribute('aria-label','Escolher transição');for(const [k,n] of Object.entries(modes))chooser.add(new Option(n,k));try{const saved=localStorage.getItem('nh-portal-mode-v31');if(modes[saved])portalMode=saved}catch{}chooser.value=portalMode;chooser.onchange=()=>{portalMode=chooser.value;try{localStorage.setItem('nh-portal-mode-v31',portalMode)}catch{}};nav.append(chooser);
-function transitionMode(from,to){if(portalMode!=='auto')return portalMode;const edge=Math.min(from,to);return [1,3,5,7,9].includes(edge)?'coin':'letter'}
+function transitionMode(from,to){if(portalMode!=='auto')return portalMode;const edge=Math.min(from,to);return [1,3,5,6,7,9].includes(edge)?'coin':'letter'}
 const palettes=[['#ffb4e7','#bf8aff'],['#b7dcff','#bda3ff'],['#f3a9dc','#c39dff'],['#57dfff','#b580ff'],['#ffd577','#d78c54'],['#ffe1a8','#a572e9'],['#ffd080','#ff9cc3'],['#b8a4ff','#ffd075'],['#eec277','#91e9ff'],['#ff87c7','#c1a3ff'],['#a5f6de','#b4a0ff'],['#ffadcf','#e4d3ff']];
 function headerH(){return document.querySelector('body>header')?.getBoundingClientRect().height||0}
 function current(){const a=list(),y=headerH()+(innerHeight-headerH())*.48;let best=-1,dist=Infinity;for(let j=0;j<a.length;j++){const r=a[j].getBoundingClientRect();if(r.top<=y&&r.bottom>y)return j;const d=Math.min(Math.abs(r.top-y),Math.abs(r.bottom-y));if(d<dist){dist=d;best=j}}return best}
@@ -111,7 +111,7 @@ function captureScene(world,live=false){
  let extrasKey='';function syncExtras(){const key=['phoneFace','nhBalanceLabel'].map(id=>{const a=d?.getElementById(id);return a?String(a.classList.contains('live'))+String(a.classList.contains('shown')):''}).join('|');if(key===extrasKey)return;extrasKey=key;extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
  syncExtras();return {snapshot,bg,extras,refresh(){const source=sourceCanvas();if(snapshot&&source){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(source,0,0,snapshot.width,snapshot.height)}catch{}}syncExtras()}}
 }
-function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);coinVisual.hidden=true;coinVisual.style.transform='';coinVisual.style.opacity='';reflectionKey='';motion.classList.remove('coin-reflection');aperture.style.zIndex='';try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
+function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);window.NHGoldCoin?.endReflection?.();coinVisual.hidden=true;coinVisual.style.transform='';coinVisual.style.opacity='';reflectionKey='';motion.classList.remove('coin-reflection');aperture.style.zIndex='';try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
 function go(j){
  const a=list(),from=current(),to=clamp(Math.round(Number(j)),0,a.length-1);if(busy||!allowed()||from<0||from===to||!a[to])return false;
  if(reduce.matches){scrollInstant(destination(a[to]));syncNav();return true}
@@ -152,9 +152,35 @@ function go(j){
  raf=requestAnimationFrame(frame);return true
 }
 
+
+// Build a single inexpensive reflection texture from the actual destination:
+// use its live 3D snapshot, computed colors, and rendered text positions.
+// No extra GLB scene, no per-frame DOM rasterization, no external screenshot dependency.
+function buildReflectionTexture(el,scene,W,H){
+ const canvas=document.createElement('canvas'),k=Math.min(1,820/Math.max(W,H));canvas.width=Math.max(1,Math.round(W*k));canvas.height=Math.max(1,Math.round(H*k));
+ const ctx=canvas.getContext('2d',{alpha:false});ctx.scale(canvas.width/W,canvas.height/H);
+ const bg=ctx.createRadialGradient(W*.73,H*.42,0,W*.73,H*.42,Math.max(W,H)*.8),css=scene?.bg?.style.background||'';
+ const colors=css.match(/#[\da-fA-F]{3,8}\b|rgba?\([^)]*\)/g)||[];bg.addColorStop(0,colors[0]||'#44205e');bg.addColorStop(1,colors[colors.length-1]||'#10091b');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ const snapshot=scene?.snapshot;if(snapshot){const st=snapshot.style;try{ctx.drawImage(snapshot,parseFloat(st.left)||0,parseFloat(st.top)||0,parseFloat(st.width)||W,parseFloat(st.height)||H)}catch{}}
+ const transparent=c=>!c||c==='transparent'||c==='rgba(0, 0, 0, 0)';
+ const drawBox=node=>{const st=getComputedStyle(node),r=node.getBoundingClientRect();if(r.bottom<0||r.top>H||r.right<0||r.left>W||!r.width||!r.height||st.display==='none'||st.visibility==='hidden'||Number(st.opacity)<.05)return;
+  if(!transparent(st.backgroundColor)&&node!==el&&node.tagName!=='CANVAS'){ctx.fillStyle=st.backgroundColor;ctx.beginPath();ctx.roundRect(r.left,r.top,r.width,r.height,Math.min(12,parseFloat(st.borderRadius)||0));ctx.fill()}
+  if(node.tagName==='IMG'||node.tagName==='CANVAS'){try{ctx.drawImage(node,r.left,r.top,r.width,r.height)}catch{}}
+ };
+ const head=document.querySelector('body>header');for(const base of [el,head]){if(!base)continue;
+  for(const n of [base,...base.querySelectorAll('p,div,table,th,td,button,span,img,canvas,section')].slice(0,180))drawBox(n);
+  const walker=document.createTreeWalker(base,NodeFilter.SHOW_TEXT);let node,count=0;
+  while((node=walker.nextNode())&&count<240){if(!node.textContent.trim())continue;const parent=node.parentElement;if(!parent||parent.closest('script,style,svg,[hidden]'))continue;const st=getComputedStyle(parent),r=parent.getBoundingClientRect();if(st.visibility==='hidden'||st.display==='none'||Number(st.opacity)<.05||r.bottom<0||r.top>H)continue;
+   const range=document.createRange();ctx.font=[st.fontStyle,st.fontWeight,st.fontSize,st.fontFamily].join(' ');ctx.fillStyle=st.color;ctx.textBaseline='alphabetic';
+   const fontSize=parseFloat(st.fontSize)||12;for(const word of node.textContent.matchAll(/\S+/g)){if(count++>=240)break;range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);const box=range.getBoundingClientRect();if(box.width&&box.height&&box.bottom>0&&box.top<H&&box.left<W)ctx.fillText(word[0],box.left,box.top+box.height*.5+fontSize*.34)}
+  }
+ }
+ return canvas
+}
+
 function paintReflectionCoin(q){
- if(!coinCtx)return;const key=Math.round(q.yaw*25)+':'+Math.round(q.spin*25);if(key===reflectionKey)return;
- const cv=window.NHGoldCoin?.render({yaw:q.yaw,spin:q.spin,engrave:1,form:1,alpha:1});
+ if(!coinCtx)return;const key=Math.round(q.yaw*60)+':'+Math.round(q.spin*60)+':'+Math.round((q.reveal||0)*180);if(key===reflectionKey)return;
+ const cv=window.NHGoldCoin?.render({yaw:q.yaw,spin:q.spin,engrave:1,form:1,alpha:1,reflection:q.reveal||0});
  coinCtx.clearRect(0,0,384,384);
  if(cv){coinCtx.drawImage(cv,0,0,384,384);reflectionKey=key;return}
  // The original 3D renderer normally supplies the coin. A lightweight golden
@@ -162,7 +188,7 @@ function paintReflectionCoin(q){
  coinCtx.save();coinCtx.translate(192,192);coinCtx.rotate(q.spin);coinCtx.scale(Math.max(.15,Math.abs(Math.cos(q.yaw))),1);const g=coinCtx.createLinearGradient(-150,-150,150,150);g.addColorStop(0,'#fff0af');g.addColorStop(.25,'#b57a21');g.addColorStop(.5,'#ffe199');g.addColorStop(.8,'#91601d');g.addColorStop(1,'#efcc74');coinCtx.fillStyle=g;coinCtx.beginPath();coinCtx.arc(0,0,156,0,2*Math.PI);coinCtx.fill();coinCtx.strokeStyle='#ffdf92';coinCtx.lineWidth=4;coinCtx.beginPath();coinCtx.arc(0,0,133,0,2*Math.PI);coinCtx.stroke();coinCtx.restore()
 }
 function goCoin(a,from,to){
- const W=innerWidth,H=innerHeight,api=()=>{try{return document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema}catch{return null}},group=[5,6,0,1,2,7,8,4,3,9,10,11];let start=0,scene=null,frozen=false,last=0;
+ const W=innerWidth,H=innerHeight,api=()=>{try{return document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema}catch{return null}},group=[5,6,0,1,2,7,8,4,3,9,10,11];let start=0,scene=null,frozen=false,last=0,shaderReady=false;
  busy=true;activeDestination=a[to];document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();watchdog=setTimeout(()=>{if(busy){try{scrollInstant(destination(a[to]))}finally{finish()}}},5500);
  let origin;
  function fail(e){console.warn('Reflexo recuperado',e);try{scrollInstant(destination(a[to]))}finally{finish()}}
@@ -178,11 +204,11 @@ function goCoin(a,from,to){
   const first=reflectionPose(0,origin,W,H);paintReflectionCoin(first);coinVisual.style.transform='translate3d('+first.x+'px,'+first.y+'px,0) translate(-50%,-50%) scale('+(first.r*2.72/384)+')';coinVisual.style.opacity='1';
  }catch(e){fail(e);return true}
  function frame(now){
-  if(!busy)return;try{if(!allowed()){finish();return}if(!start)start=now;const p=clamp((now-start)/2350),q=reflectionPose(p,origin,W,H);if(!frozen&&p>.16){scene?.refresh();api()?.pause(true);frozen=true}
+  if(!busy)return;try{if(!allowed()){finish();return}if(!start)start=now;const p=clamp((now-start)/2650),q=reflectionPose(p,origin,W,H);if(!frozen&&p>.16){scene?.refresh();api()?.pause(true);frozen=true;try{const texture=buildReflectionTexture(a[to],scene,W,H);shaderReady=!!window.NHGoldCoin?.beginReflection?.(texture,W,H);reflectionKey=''}catch(e){console.warn('Prévia do reflexo indisponível',e)}}
    if(now-last>30||!last){paintReflectionCoin(q);last=now}
    coinVisual.style.transform='translate3d('+q.x.toFixed(2)+'px,'+q.y.toFixed(2)+'px,0) translate(-50%,-50%) scale('+(q.r*2.72/384).toFixed(5)+')';coinVisual.style.opacity=String(q.alpha);
    const dark=ease((p-.12)/.36);outgoing.style.opacity=String(1-.72*dark);outgoing.style.transform='scale('+(1+.045*dark)+')';
-   const rx=q.open*q.aspect,ry=q.open;aperture.style.opacity=String(q.reveal);aperture.style.clipPath=q.done?'none':'ellipse('+rx.toFixed(2)+'px '+ry.toFixed(2)+'px at '+q.x.toFixed(2)+'px '+q.y.toFixed(2)+'px)';
+   const rx=q.open*q.aspect,ry=q.open;const handoff=shaderReady?ease((p-.64)/.25):q.reveal;aperture.style.opacity=String(handoff);aperture.style.clipPath=q.done?'none':'ellipse('+rx.toFixed(2)+'px '+ry.toFixed(2)+'px at '+q.x.toFixed(2)+'px '+q.y.toFixed(2)+'px)';
    // A real miniature of the destination grows from the coin's face, with the
    // aperture attached to the same projected coin and no replacement image.
    const z=Math.max(.025,q.z),tx=q.x-W*z*.5,ty=q.y-H*z*.5;incoming.style.transform='translate3d('+tx.toFixed(2)+'px,'+ty.toFixed(2)+'px,0) scale('+z.toFixed(5)+')';

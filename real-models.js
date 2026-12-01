@@ -85,10 +85,54 @@ if(embedded){
  setTimeout(()=>{fetchAsset('ring')},2400);
 }else{
  let renderer=null,scene=null,camera=null,root=null,heart=null,loaded=false,failedInit=false,lastKey='',last=0,originalCoinStatus='pending';
+
+ // One shared texture and uniform set. The model's original vertices, UVs
+ // and normals are never modified. Local XY identifies the recessed face.
+ const reflection={map:{value:null},amount:{value:0},ratio:{value:new THREE.Vector2(1,1)}};
+ let slideTexture=null,polished=[],reflectionSerial=0,emptyTexture=null;
+ function ensureEmpty(){if(!emptyTexture){emptyTexture=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);emptyTexture.needsUpdate=true}return emptyTexture}
+ function polish(asset){
+  asset.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(root.matrixWorld).invert(),materials=[];
+  asset.traverse(mesh=>{if(!mesh.isMesh)return;
+   const local=new THREE.Matrix4().multiplyMatrices(inv,mesh.matrixWorld),normal=new THREE.Matrix3().getNormalMatrix(local);
+   const upgrade=old=>{
+    const mat=new THREE.MeshPhysicalMaterial({color:old.color?.clone()||new THREE.Color(1,.679542,0),map:old.map||null,normalMap:old.normalMap||null,normalScale:old.normalScale?.clone()||new THREE.Vector2(1,1),metalness:1,roughness:.095,envMapIntensity:1.85,clearcoat:1,clearcoatRoughness:.035,side:old.side});
+    mat.onBeforeCompile=shader=>{
+     shader.uniforms.nhSlide=reflection.map;shader.uniforms.nhReveal=reflection.amount;shader.uniforms.nhRatio=reflection.ratio;
+     shader.uniforms.nhLocal={value:local};shader.uniforms.nhNormal={value:normal};
+     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 nhLocal;\nuniform mat3 nhNormal;\nvarying vec3 nhCoinPos;\nvarying vec3 nhCoinNormal;').replace('#include <begin_vertex>','#include <begin_vertex>\nnhCoinPos=(nhLocal*vec4(position,1.0)).xyz;\nnhCoinNormal=normalize(nhNormal*normal);');
+     shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D nhSlide;\nuniform float nhReveal;\nuniform vec2 nhRatio;\nvarying vec3 nhCoinPos;\nvarying vec3 nhCoinNormal;').replace('#include <opaque_fragment>',[
+      'float nhR=length(nhCoinPos.xy);',
+      'float nhFace=smoothstep(0.72,0.96,abs(normalize(nhCoinNormal).z))*(1.0-smoothstep(0.79,0.865,nhR));',
+      'vec2 nhUV=vec2(0.5)+nhCoinPos.xy*nhRatio;',
+      'nhUV.x=nhCoinNormal.z<0.0?1.0-nhUV.x:nhUV.x;',
+      'float nhInside=smoothstep(0.0,0.025,nhUV.x)*smoothstep(0.0,0.025,nhUV.y)*smoothstep(0.0,0.025,1.0-nhUV.x)*smoothstep(0.0,0.025,1.0-nhUV.y);',
+      'vec3 nhImage=texture2D(nhSlide,clamp(nhUV,0.0,1.0)).rgb;',
+      // Keep real specular lighting as the reflection develops; final image
+      // blends almost fully only in the flat center, leaving the metal rim.
+      'float nhMix=clamp(nhReveal*nhFace*nhInside,0.0,0.985);',
+      'outgoingLight=mix(outgoingLight,nhImage*1.32,nhMix);',
+      '#include <opaque_fragment>'
+     ].join('\n'));
+    };
+    mat.customProgramCacheKey=()=> 'nh-original-coin-reflection-v33';
+    materials.push(mat);return mat
+   };
+   mesh.material=Array.isArray(mesh.material)?mesh.material.map(upgrade):upgrade(mesh.material)
+  });polished=materials;reflection.map.value=ensureEmpty();reflection.amount.value=0;
+ }
+ function beginReflection(canvas,W,H){
+  if(!canvas||!canvas.width||!canvas.height)return false;
+  endReflection();slideTexture=new THREE.CanvasTexture(canvas);slideTexture.colorSpace=THREE.SRGBColorSpace;slideTexture.generateMipmaps=false;slideTexture.minFilter=THREE.LinearFilter;slideTexture.magFilter=THREE.LinearFilter;reflection.map.value=slideTexture;
+  const diag=Math.hypot(W,H);reflection.ratio.value.set(diag/(1.72*W),diag/(1.72*H));reflectionSerial++;lastKey='';return polished.length>0
+ }
+ function updateReflection(canvas){if(slideTexture&&canvas){slideTexture.image=canvas;slideTexture.needsUpdate=true;reflectionSerial++;lastKey=''}}
+ function endReflection(){reflection.amount.value=0;reflection.map.value=ensureEmpty();if(slideTexture){slideTexture.dispose();slideTexture=null}for(const mat of polished){mat.roughness=.095;mat.envMapIntensity=1.85}reflectionSerial++;lastKey=''}
+
  function initCoin(){if(renderer||failedInit)return !!renderer;try{renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});renderer.setSize(384,384,false);scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(35,1,.1,20);camera.position.z=4.05;configure(renderer,scene);root=new THREE.Group();scene.add(root);return true}catch(e){failedInit=true;return false}}
  function makeEngraving(asset){const shape=new THREE.Shape();for(let j=0;j<=64;j++){const a=j/64*Math.PI*2,x=Math.sin(a)**3*.46,y=(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*.029;if(j===0)shape.moveTo(x,y);else shape.lineTo(x,y)}const geometry=new THREE.ShapeGeometry(shape),b=new THREE.Box3().setFromObject(asset);const engraveMat=new THREE.MeshStandardMaterial({color:0x9c6423,metalness:.93,roughness:.46,side:THREE.DoubleSide,transparent:true});heart=new THREE.Group();const front=new THREE.Mesh(geometry,engraveMat);front.position.z=b.max.z+.006;const back=new THREE.Mesh(geometry,engraveMat);back.position.z=b.min.z-.006;back.rotation.y=Math.PI;heart.add(front,back);root.add(heart)}
  function loadCoin(){if(loaded||failedInit||!initCoin())return;const asset=new THREE.Group(),metal=new THREE.MeshStandardMaterial({color:new THREE.Color(.96,.69,.19),metalness:.93,roughness:.27}),edge=new THREE.MeshStandardMaterial({color:new THREE.Color(1,.85,.45),metalness:.97,roughness:.23});const disk=new THREE.Mesh(new THREE.CylinderGeometry(1,1,.064/.157,80,1),metal);disk.rotation.x=Math.PI/2;asset.add(disk);for(const sign of [-1,1]){const ring=new THREE.Mesh(new THREE.TorusGeometry(.130/.157,.035*.130/.157,8,80),edge);ring.position.z=sign*.033/.157;asset.add(ring)}root.add(asset);loaded=true;}
- function render(p){if(!loaded){if(!pending.has('coin'))loadCoin();return null}const k=[Math.round(p.yaw*25),Math.round(p.spin*25),Math.round((p.engrave??1)*8)].join(':');const now=performance.now();if(k!==lastKey){lastKey=k;last=now;root.rotation.set(0,p.yaw,p.spin);renderer.render(scene,camera)}return renderer.domElement}
+ function render(p){if(!loaded){if(!pending.has('coin'))loadCoin();return null}const amount=slideTexture?Math.max(0,Math.min(1,Number(p.reflection)||0)):0;const k=[Math.round(p.yaw*60),Math.round(p.spin*60),Math.round((p.engrave??1)*8),Math.round(amount*180),reflectionSerial].join(':');const now=performance.now();if(k!==lastKey){lastKey=k;last=now;reflection.amount.value=amount;for(const mat of polished){mat.roughness=THREE.MathUtils.lerp(.095,.045,amount);mat.envMapIntensity=THREE.MathUtils.lerp(1.85,2.5,amount)}root.rotation.set(0,p.yaw,p.spin);renderer.render(scene,camera)}return renderer.domElement}
  // The exact user-supplied Sketchfab GLB is kept as a standalone binary.
 // Never regenerate, decimate or recolor its original mesh and materials.
  async function installOriginalCoin(){
@@ -107,10 +151,10 @@ if(embedded){
    if(!Number.isFinite(span)||span<=0)throw Error('Empty gold coin mesh');
    pivot.position.sub(center);asset.scale.setScalar(2/span);asset.updateMatrixWorld(true);
    // Preserve the original CC-BY asset material, color, normal data and geometry.
-   const old=[...root.children];root.clear();root.add(asset);
+   const old=[...root.children];root.clear();root.add(asset);root.rotation.set(0,0,0);root.updateMatrixWorld(true);polish(asset);
    const geometries=new Set(),materials=new Set();old.forEach(o=>o.traverse(x=>{if(x.isMesh){geometries.add(x.geometry);for(const mat of Array.isArray(x.material)?x.material:[x.material])materials.add(mat)}}));geometries.forEach(g=>g?.dispose());materials.forEach(mat=>mat?.dispose());
    camera.position.z=4.34;camera.updateProjectionMatrix();lastKey='';loaded=true;originalCoinStatus='original';console.info('Moeda original Gold Coin carregada e validada');
   }catch(e){originalCoinStatus='fallback';console.warn('Moeda original ainda indisponível; mantendo a moeda anterior.',e.message)}
  }
- window.NHGoldCoin={render,get modelStatus(){return originalCoinStatus}};loadCoin();installOriginalCoin()
+ window.NHGoldCoin={render,beginReflection,updateReflection,endReflection,get reflectionReady(){return polished.length>0},get modelStatus(){return originalCoinStatus}};loadCoin();installOriginalCoin()
 }
