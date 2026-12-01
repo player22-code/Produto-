@@ -115,7 +115,7 @@ function go(j){
    // Freeze outgoing scene first, then move the actual presentation to the target.
    overlay.hidden=false;aperture.style.opacity='1';
    scrollInstant(destination(a[to]));
-   try{const api=document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema;api?.portalScene?.([0,0,0,1,2,2,2,3,3,4,4,4][to]??4,Number(document.getElementById('qty')?.value||0))}catch{}
+   try{const api=document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema;api?.portalScene?.([5,6,0,1,2,7,8,4,3,9,10,11][to]??11,Number(document.getElementById('qty')?.value||0))}catch{}
    scene=captureScene(incoming,true);incoming.append(dest);if(destHead)incoming.append(destHead);
    const hw=Math.max(3,geo.right-geo.left),hh=Math.max(3,geo.bottom-geo.top);geo.maxScale=Math.max(W/hw,H/hh)*2.8;ready=true;return true
  }
