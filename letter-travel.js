@@ -1,34 +1,48 @@
 (()=>{
 'use strict';
 const list=()=>[...document.querySelectorAll('#allSlides .scroll-slide')],reduce=matchMedia('(prefers-reduced-motion: reduce)'),clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
-const overlay=document.createElement('div');overlay.id='nhLetterTravel';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');overlay.innerHTML='<div class="letterWorld letterOutgoing"></div><div class="letterAperture"><div class="letterWorld letterIncoming"></div></div>';document.body.append(overlay);
-const outgoing=overlay.firstElementChild,aperture=overlay.lastElementChild,incoming=aperture.firstElementChild;let destCanvas=null,destPhone=null,destLabel=null,sceneTick=0,activeDestination=null;
+const overlay=document.createElement('div');overlay.id='nhLetterTravel';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');overlay.innerHTML='<div class="letterMotion"><div class="letterWorld letterOutgoing"></div><div class="letterAperture"><div class="letterWorld letterIncoming"></div></div></div>';document.body.append(overlay);
+const motion=overlay.firstElementChild,outgoing=motion.firstElementChild,aperture=motion.lastElementChild,incoming=aperture.firstElementChild;let destCanvas=null,destPhone=null,destLabel=null,sceneTick=0,activeDestination=null;
 
-const speedCanvas=document.createElement('canvas');speedCanvas.className='letterSpeed';speedCanvas.setAttribute('aria-hidden','true');overlay.append(speedCanvas);const speedCtx=speedCanvas.getContext('2d');
-function speedRandom(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
-const speedRng=speedRandom(11381),speedRays=Array.from({length:96},(_,i)=>({angle:(i+speedRng()*.9)*Math.PI*2/96,phase:speedRng(),speed:.68+speedRng()*.70,length:.16+speedRng()*.44,width:.5+Math.pow(speedRng(),2)*4.5,opacity:.34+speedRng()*.66}));
-function rayGeometry(ray,p,cx,cy,W,H){
- const a=ray.angle,dx=Math.cos(a),dy=Math.sin(a),edge=Math.min(dx>0?(W-cx)/dx:dx<0?-cx/dx:Infinity,dy>0?(H-cy)/dy:dy<0?-cy/dy:Infinity);
- const life=(ray.phase+p*ray.speed*1.65)%1,advance=life*life,outer=.56+advance*.83,inner=Math.max(.43,outer-ray.length*(.52+.48*life)),width=ray.width*(.5+life*1.15);
- return {dx,dy,edge,life,outer,inner,width};
+// Optical zoom blur: weighted samples of the actual rendered slide, never drawn streaks.
+const NS='http://www.w3.org/2000/svg',XLINK='http://www.w3.org/1999/xlink';
+const svg=document.createElementNS(NS,'svg');svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;width:0;height:0;pointer-events:none';
+function svgEl(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));parent.append(e);return e}
+const defs=svgEl('defs',{},svg),filter=svgEl('filter',{id:'nhOpticalZoomBlur',x:0,y:0,width:1,height:1,filterUnits:'objectBoundingBox',primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'},defs);
+const field=svgEl('feImage',{x:0,y:0,width:1,height:1,preserveAspectRatio:'none',result:'vector'},filter);
+const taps=[];let prior='SourceGraphic',weight=1;
+for(let j=1;j<=7;j++){
+ const name='motionSample'+j,combined='motionAverage'+j;
+ taps.push(svgEl('feDisplacementMap',{in:'SourceGraphic',in2:'vector',scale:0,xChannelSelector:'R',yChannelSelector:'G',result:name},filter));
+ svgEl('feComposite',{in:prior,in2:name,operator:'arithmetic',k1:0,k2:weight/(weight+1),k3:1/(weight+1),k4:0,result:combined},filter);prior=combined;weight++;
 }
-function paintSpeed(p,cx,cy,W,H){
- if(!speedCtx)return;const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.round(W*dpr),h=Math.round(H*dpr);if(speedCanvas.width!==w||speedCanvas.height!==h){speedCanvas.width=w;speedCanvas.height=h}
- const ctx=speedCtx;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
- const intensity=ease((p-.075)/.22)*(1-ease((p-.67)/.28));if(intensity<.004)return;
- const focusX=clamp(cx,W*.08,W*.92),focusY=clamp(cy,H*.08,H*.92);
- for(const ray of speedRays){const g=rayGeometry(ray,p,focusX,focusY,W,H);const {dx,dy,edge,life,inner,outer,width}=g;if(!Number.isFinite(edge)||edge<=0||inner>=1.06)continue;
-  const fade=ease(life/.14)*(1-ease((life-.81)/.19)),alpha=intensity*ray.opacity*fade;
-  if(alpha<.01)continue;const r1=inner*edge,r2=outer*edge,half=width*Math.min(W,H)/850*intensity;
-  const x1=focusX+dx*r1,y1=focusY+dy*r1,x2=focusX+dx*r2,y2=focusY+dy*r2;
-  // Tapered motion strokes grow towards the edges, then leave the viewport.
-  // Dark ink with a restrained pale edge stays readable on the purple presentation.
-  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2-dy*half,y2+dx*half);ctx.lineTo(x2+dy*half,y2-dx*half);ctx.closePath();
-  ctx.fillStyle='rgba(7,3,15,'+(.78*alpha)+')';ctx.fill();
-  if(ray.width>1.15){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2-dy*half,y2+dx*half);ctx.strokeStyle='rgba(250,236,255,'+(.48*alpha)+')';ctx.lineWidth=Math.max(.55,half*.26);ctx.stroke()}
+document.body.append(svg);
+const mapCanvas=document.createElement('canvas');mapCanvas.width=96;mapCanvas.height=96;const mapCtx=mapCanvas.getContext('2d');let fieldKey='',lastStrength=0,fieldReady=false;
+function opticalVector(x,y,cx,cy,W,H){
+ const dx=x-cx,dy=y-cy,unit=Math.max(W,H),r=Math.hypot(dx/Math.max(W*.5,1),dy/Math.max(H*.5,1)),fade=ease((r-.19)/.78);
+ return [clamp(.5-dx/unit*.5*fade),clamp(.5-dy/unit*.5*fade)]
+}
+function setField(cx,cy,W,H){
+ const bx=Math.round(cx/W*24)/24,by=Math.round(cy/H*24)/24,key=W+'x'+H+':'+bx+':'+by;
+ if(key===fieldKey&&fieldReady)return;
+ fieldKey=key;fieldReady=false;if(!mapCtx)return;
+ const n=mapCanvas.width,img=mapCtx.createImageData(n,n);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const [r,g]=opticalVector((x+.5)/n*W,(y+.5)/n*H,bx*W,by*H,W,H),i=(y*n+x)*4;
+  img.data[i]=Math.round(r*255);img.data[i+1]=Math.round(g*255);img.data[i+2]=128;img.data[i+3]=255;
  }
+ mapCtx.putImageData(img,0,0);const url=mapCanvas.toDataURL('image/png');field.setAttribute('width',W);field.setAttribute('height',H);field.setAttribute('href',url);field.setAttributeNS(XLINK,'xlink:href',url);fieldReady=true;
 }
-function clearSpeed(){if(speedCtx)speedCtx.clearRect(0,0,speedCanvas.width,speedCanvas.height)}
+function paintOpticalBlur(p,cx,cy,W,H){
+ // Rise and fall with the speed of the camera; the central portal stays almost sharp.
+ const energy=ease((p-.06)/.30)*(1-ease((p-.63)/.30)),strength=Math.max(W,H)*.21*energy;
+ if(strength<1||!mapCtx){motion.style.filter='none';lastStrength=0;return}
+ setField(cx,cy,W,H);
+ if(!fieldReady)return;
+ if(Math.abs(strength-lastStrength)>.5||lastStrength===0){for(let j=0;j<taps.length;j++)taps[j].setAttribute('scale',String(strength*(j+1)/taps.length));lastStrength=strength}
+ motion.style.filter='url(#nhOpticalZoomBlur)';
+}
+function clearOpticalBlur(){motion.style.filter='none';lastStrength=0;fieldKey='';fieldReady=false}
 
 const nav=document.createElement('div');nav.id='nhSlideNav';nav.hidden=true;nav.setAttribute('aria-label','Navegar entre slides');nav.innerHTML='<button type="button" aria-label="Slide anterior">‹</button><span></span><button type="button" aria-label="Próximo slide">›</button>';document.body.append(nav);
 const prev=nav.firstElementChild,next=nav.lastElementChild,counter=nav.children[1];let busy=false,raf=0,cool=0,touch=null,lastGesture=0,scrollHold=0;
@@ -93,7 +107,7 @@ function captureScene(world,live=false){
  function syncExtras(){extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
  syncExtras();return {snapshot,bg,extras,refresh(){if(snapshot&&can){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(can,0,0,snapshot.width,snapshot.height)}catch{}}if(back)bg.style.background=getComputedStyle(back).background;syncExtras()}}
 }
-function finish(){cancelAnimationFrame(raf);clearSpeed();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
+function finish(){cancelAnimationFrame(raf);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
 function go(j){
  const a=list(),from=current(),to=clamp(Math.round(Number(j)),0,a.length-1);if(busy||!allowed()||from<0||from===to||!a[to])return false;
  if(reduce.matches){scrollInstant(destination(a[to]));syncNav();return true}
@@ -120,7 +134,7 @@ function go(j){
    outgoing.style.transform='translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')';
    const points=geo.points.map(([x,y])=>[(cx+(x-geo.px)*scale),(cy+(y-geo.py)*scale)]);
    aperture.style.clipPath='polygon('+points.map(([x,y])=>x.toFixed(2)+'px '+y.toFixed(2)+'px').join(',')+')';
-   const pw=(geo.right-geo.left)*scale,ph=(geo.bottom-geo.top)*scale;paintSpeed(p,cx,cy,W,H);
+   const pw=(geo.right-geo.left)*scale,ph=(geo.bottom-geo.top)*scale;paintOpticalBlur(p,cx,cy,W,H);
    // The whole next slide is visible as a miniature within the actual letter counter.
    // As we pass through the aperture, it grows into the real viewport, not a tunnel.
    const mini=Math.min(1,pw/W*.93,ph/geo.destHeight*.93),settle=ease(clamp((p-.68)/.20)),z=mix(mini,1,settle),tx=mix(cx-W*z*.5,0,settle),ty=mix(cy-geo.destHeight*z*.5,0,settle);
