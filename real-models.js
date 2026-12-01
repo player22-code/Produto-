@@ -10,8 +10,7 @@ const loader=new GLTFLoader(),cache=new Map(),pending=new Map(),failed=new Map()
 // Load user uploads from the repository root, retaining original material data.
 // Also support the original filenames if those are uploaded without renaming.
 async function sourceFile(id){
- if(id==='thumbPhone'||id==='thumbStack'||id==='thumbBalance')return new URL('./assets/'+({thumbPhone:'modern-smartphone.glb',thumbStack:'coin-stack.glb',thumbBalance:'gold-balance-scale-66497b.glb'}[id]),location.href).href;
- const [name]=originals[id];
+  const [name]=originals[id];
  const paths=[name,files[id],'assets/real-models/'+files[id]];
  for(const path of [...new Set(paths)]){
   const url=new URL('./'+path+'?v=root25',location.href);
@@ -81,21 +80,7 @@ if(embedded){
  if(id!==lastScene||now-last>1000/30-2||!active){last=now;lastScene=id;active=true;const t=now/1000;root.rotation.y=matchMedia('(prefers-reduced-motion:reduce)').matches?0:Math.sin(t*.75)*(id===5?.10:.28);root.position.y=Math.sin(t*.95)*.085;root.children.forEach((g,j)=>{g.rotation.x=Math.sin(t*.7+j)*.04});renderer.render(scene,camera)}
  return true}
  
- async function thumbnail(id,w=220,h=180){
-  const special={1:[['thumbPhone',1.25,0,0,0,-.25]],2:[['thumbStack',1.30,0,-.10,0,.18]],3:[['thumbBalance',1.35,0,0,0,.12]]};
-  const def=defs[id]||special[id];if(!def&&id!==9)return null;
-  const all=def?await Promise.all(def.map(a=>fetchAsset(a[0]))):[];if(def&&!all.some(Boolean))return null;
-  if(!init())return null;const stage=new THREE.Scene();stage.environment=scene.environment;stage.environmentIntensity=scene.environmentIntensity;
-  scene.children.filter(o=>o.isLight).forEach(o=>stage.add(o.clone()));const model=new THREE.Group();stage.add(model);
-  if(def){def.forEach(([name,scale,x,y,z,rot],j)=>{const src=all[j];if(!src)return;const obj=src.clone(true);const g=new THREE.Group();g.add(obj);g.position.set(x,y,z);g.scale.setScalar(scale);g.rotation.set(0,rot,name==='photos'?.17:0);model.add(g)})}
-  const owned=[];if(id===9){const mat=new THREE.MeshStandardMaterial({color:0xcc82d8,metalness:.8,roughness:.28}),rim=new THREE.MeshStandardMaterial({color:0xf2cadd,metalness:.8,roughness:.27});const horn=new THREE.Mesh(new THREE.CylinderGeometry(.70,.20,1.42,48,1,true),mat);horn.rotation.z=Math.PI/2;const band=new THREE.Mesh(new THREE.TorusGeometry(.70,.045,10,48),rim);band.rotation.y=Math.PI/2;band.position.x=-.71;const handle=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.49,4,12),rim);handle.position.set(.28,-.55,0);handle.rotation.z=.38;model.add(horn,band,handle);owned.push(horn,band,handle)}
-  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());model.position.sub(center);const cam=new THREE.PerspectiveCamera(36,w/h,.1,60);cam.position.set(0,0,Math.max(3,Math.max(size.y,size.x/(w/h))*1.95));cam.lookAt(0,0,0);
-  const target=new THREE.WebGLRenderTarget(w,h,{depthBuffer:true});target.texture.colorSpace=THREE.SRGBColorSpace;const prev=renderer.getRenderTarget(),pixels=new Uint8Array(w*h*4),prevAlpha=renderer.getClearAlpha();const prevColor=renderer.getClearColor(new THREE.Color());
-  try{renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();renderer.render(stage,cam);renderer.readRenderTargetPixels(target,0,0,w,h,pixels);const cv=document.createElement('canvas');cv.width=w;cv.height=h;const x=cv.getContext('2d'),image=x.createImageData(w,h);for(let row=0;row<h;row++)image.data.set(pixels.subarray((h-row-1)*w*4,(h-row)*w*4),row*w*4);x.putImageData(image,0,0);return cv}
-  finally{renderer.setRenderTarget(prev);renderer.setClearColor(prevColor,prevAlpha);target.dispose();for(const mesh of owned){mesh.geometry.dispose();mesh.material.dispose()}}
- }
-
- window.NHRealStage={draw,hide,thumbnail,preloadPortal(name){return fetchAsset(name).then(Boolean)},portalAsset(name){const object=cache.get(name);if(!object){fetchAsset(name);return null}const g=active?root?.children.find(x=>x.userData.portalAsset===name):null;let anchor=null,quaternion=null;if(g&&renderer&&camera){root.updateMatrixWorld(true);camera.updateMatrixWorld(true);const r=renderer.domElement.getBoundingClientRect(),center=g.getWorldPosition(new THREE.Vector3()),q=g.getWorldQuaternion(new THREE.Quaternion()),right=new THREE.Vector3(1,0,0).applyQuaternion(q).multiplyScalar(g.getWorldScale(new THREE.Vector3()).x).add(center).project(camera),v=center.clone().project(camera);anchor={x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2,r:Math.max(24,Math.hypot((right.x-v.x)*r.width/2,(right.y-v.y)*r.height/2))};quaternion=q.toArray()}return {object:object.clone(true),anchor,quaternion}},planAnchors(){if(!active||lastScene!==8||!renderer||root.children.length!==4)return null;root.updateMatrixWorld(true);const r=renderer.domElement.getBoundingClientRect();return root.children.map(g=>{const v=g.getWorldPosition(new THREE.Vector3()).project(camera);return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2}})},get active(){return active}};
+ window.NHRealStage={draw,hide,preloadPortal(name){return fetchAsset(name).then(Boolean)},portalAsset(name){const object=cache.get(name);if(!object){fetchAsset(name);return null}const g=active?root?.children.find(x=>x.userData.portalAsset===name):null;let anchor=null,quaternion=null;if(g&&renderer&&camera){root.updateMatrixWorld(true);camera.updateMatrixWorld(true);const r=renderer.domElement.getBoundingClientRect(),center=g.getWorldPosition(new THREE.Vector3()),q=g.getWorldQuaternion(new THREE.Quaternion()),right=new THREE.Vector3(1,0,0).applyQuaternion(q).multiplyScalar(g.getWorldScale(new THREE.Vector3()).x).add(center).project(camera),v=center.clone().project(camera);anchor={x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2,r:Math.max(24,Math.hypot((right.x-v.x)*r.width/2,(right.y-v.y)*r.height/2))};quaternion=q.toArray()}return {object:object.clone(true),anchor,quaternion}},planAnchors(){if(!active||lastScene!==8||!renderer||root.children.length!==4)return null;root.updateMatrixWorld(true);const r=renderer.domElement.getBoundingClientRect();return root.children.map(g=>{const v=g.getWorldPosition(new THREE.Vector3()).project(camera);return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2}})},get active(){return active}};
  // Warm the ring after the first slide, avoiding a competing initial camera download.
  setTimeout(()=>{fetchAsset('ring')},2400);
 }else{
