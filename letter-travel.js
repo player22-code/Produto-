@@ -147,7 +147,7 @@ function go(j){
 }
 function step(dir){return go(current()+Math.sign(dir))}
 prev.onclick=()=>step(-1);next.onclick=()=>step(1);
-function interactive(e){return !!e.target?.closest?.('input,textarea,select,dialog,#petChat,#nhCyber,#finaleOverlay')}
+function interactive(e){return !!e.target?.closest?.('input,textarea,select,dialog,#petChat,#nhCyber,#finaleOverlay,#nhSlidePreview')}
 function wheelLimit(y,delta,top,bottom,vh,header,maxDoc){const lo=clamp(top-header,0,maxDoc),hi=clamp(Math.max(lo,bottom-vh),lo,maxDoc);return clamp(y+delta,lo,hi)}
 addEventListener('wheel',e=>{if(!allowed()||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;if(busy){e.preventDefault();return}if(interactive(e))return;
  const a=list(),first=a[0],j=current(),el=a[j];if(!first||!el)return;const header=headerH(),fr=first.getBoundingClientRect(),dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1),maxDoc=Math.max(0,document.documentElement.scrollHeight-innerHeight);
