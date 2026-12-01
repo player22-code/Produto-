@@ -99,7 +99,7 @@ function captureScene(world,live=false){
  let extrasKey='';function syncExtras(){const key=['phoneFace','nhBalanceLabel'].map(id=>{const a=d?.getElementById(id);return a?String(a.classList.contains('live'))+String(a.classList.contains('shown')):''}).join('|');if(key===extrasKey)return;extrasKey=key;extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
  syncExtras();return {snapshot,bg,extras,refresh(){if(snapshot&&can){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(can,0,0,snapshot.width,snapshot.height)}catch{}}syncExtras()}}
 }
-function finish(){cancelAnimationFrame(raf);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
+function finish(){cancelAnimationFrame(raf);window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
 function go(j){
  const a=list(),from=current(),to=clamp(Math.round(Number(j)),0,a.length-1);if(busy||!allowed()||from<0||from===to||!a[to])return false;
  if(reduce.matches){scrollInstant(destination(a[to]));syncNav();return true}
@@ -117,7 +117,7 @@ function go(j){
    scrollInstant(destination(a[to]));
    try{const api=document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema;api?.portalScene?.([5,6,0,1,2,7,8,4,3,9,10,11][to]??11,Number(document.getElementById('qty')?.value||0))}catch{}
    scene=captureScene(incoming,true);incoming.append(dest);if(destHead)incoming.append(destHead);
-   const hw=Math.max(3,geo.right-geo.left),hh=Math.max(3,geo.bottom-geo.top);geo.maxScale=Math.max(W/hw,H/hh)*2.8;ready=true;return true
+   window.NHCoinJourney?.begin(from,to);const hw=Math.max(3,geo.right-geo.left),hh=Math.max(3,geo.bottom-geo.top);geo.maxScale=Math.max(W/hw,H/hh)*2.8;ready=true;return true
  }
  function frame(now){if(!busy)return;if(!allowed()){finish();return}const elapsed=now-begin;
    if(elapsed<pre){scrollInstant(mix(origin,align,ease(elapsed/pre)));raf=requestAnimationFrame(frame);return}
@@ -126,7 +126,7 @@ function go(j){
    outgoing.style.transform='translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')';
    const points=geo.points.map(([x,y])=>[(cx+(x-geo.px)*scale),(cy+(y-geo.py)*scale)]);
    aperture.style.clipPath='polygon('+points.map(([x,y])=>x.toFixed(2)+'px '+y.toFixed(2)+'px').join(',')+')';
-   const pw=(geo.right-geo.left)*scale,ph=(geo.bottom-geo.top)*scale;paintOpticalBlur(p,cx,cy,W,H,now);
+   const pw=(geo.right-geo.left)*scale,ph=(geo.bottom-geo.top)*scale;window.NHCoinJourney?.travel(p,cx,cy,Math.min(pw,ph));paintOpticalBlur(p,cx,cy,W,H,now);
    // The whole next slide is visible as a miniature within the actual letter counter.
    // As we pass through the aperture, it grows into the real viewport, not a tunnel.
    const mini=Math.min(1,pw/W*.93,ph/geo.destHeight*.93),settle=ease(clamp((p-.68)/.20)),z=mix(mini,1,settle),tx=mix(cx-W*z*.5,0,settle),ty=mix(cy-geo.destHeight*z*.5,0,settle);
@@ -140,7 +140,14 @@ function go(j){
 function step(dir){return go(current()+Math.sign(dir))}
 prev.onclick=()=>step(-1);next.onclick=()=>step(1);
 function interactive(e){return !!e.target?.closest?.('input,textarea,select,dialog,#petChat,#nhCyber,#finaleOverlay')}
-addEventListener('wheel',e=>{if(!allowed()||interactive(e)||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;if(busy||performance.now()<cool){e.preventDefault();return}const dir=Math.sign(e.deltaY);if(dir&&Math.abs(e.deltaY)>2&&eligible(dir)){e.preventDefault();step(dir)}},{passive:false});
+function wheelLimit(y,delta,top,bottom,vh,header,maxDoc){const lo=clamp(top-header,0,maxDoc),hi=clamp(Math.max(lo,bottom-vh),lo,maxDoc);return clamp(y+delta,lo,hi)}
+addEventListener('wheel',e=>{if(!allowed()||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;if(busy){e.preventDefault();return}if(interactive(e))return;
+ const a=list(),first=a[0],j=current(),el=a[j];if(!first||!el)return;const header=headerH(),fr=first.getBoundingClientRect(),dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1),maxDoc=Math.max(0,document.documentElement.scrollHeight-innerHeight);
+ // Local scroll areas (tables, chat etc.) may scroll without moving the presentation.
+ for(let n=e.target;n&&n!==el&&n!==document.body;n=n.parentElement){if(!(n instanceof Element))break;const css=getComputedStyle(n);if(/auto|scroll/.test(css.overflowY)&&n.scrollHeight>n.clientHeight+2){const can=dy>0?n.scrollTop+n.clientHeight<n.scrollHeight-1:n.scrollTop>1;if(can)return}}
+ if(fr.top>header+3&&j===0){if(dy>0&&scrollY+dy>destination(first)){e.preventDefault();scrollInstant(destination(first))}return}
+ const r=el.getBoundingClientRect();if(r.bottom<header)return;e.preventDefault();scrollInstant(wheelLimit(scrollY,dy,scrollY+r.top,scrollY+r.bottom,innerHeight,header,maxDoc));
+},{passive:false});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&busy){e.preventDefault();finish();return}if(!allowed()||interactive(e)||e.altKey||e.metaKey||e.ctrlKey)return;let dir=['PageDown','ArrowDown','ArrowRight'].includes(e.key)?1:['PageUp','ArrowUp','ArrowLeft'].includes(e.key)?-1:0;if(e.key===' '&&!e.target?.closest?.('button,a'))dir=e.shiftKey?-1:1;if(!dir)return;if(busy||performance.now()<cool){e.preventDefault();return}if(e.key==='ArrowRight'||e.key==='ArrowLeft'||eligible(dir)){e.preventDefault();step(dir)}});
 addEventListener('touchstart',e=>{if(!allowed()||interactive(e)||e.touches.length!==1){touch=null;return}const t=e.touches[0];touch={x:t.clientX,y:t.clientY,down:eligible(1),up:eligible(-1)}},{passive:true});
 addEventListener('touchmove',e=>{if(!touch||!allowed()||e.touches.length!==1)return;if(busy){e.preventDefault();return}const t=e.touches[0],dy=touch.y-t.clientY;if(Math.abs(dy)>32&&Math.abs(dy)>Math.abs(t.clientX-touch.x)*1.4&&((dy>0&&touch.down)||(dy<0&&touch.up))){e.preventDefault();touch=null;step(Math.sign(dy))}},{passive:false});

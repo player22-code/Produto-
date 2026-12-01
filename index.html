@@ -295,4 +295,14 @@ html.nh-letter-lock body{overscroll-behavior:none}
 body.nh-letter-travel #petDock,body.nh-letter-travel #nhSlideNav{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 body.nh-cyber-active #nhSlideNav,body.nh-cinema-zoom #nhSlideNav,body.finale-playing #nhSlideNav{display:none!important}
 @media(max-width:760px){#nhSlideNav{bottom:8px;left:44%}}
-</style><script src="./letter-travel.js?v=6"></script><script type="module" src="./panda-rig.js?v=20261130-explorer14"></script><script type="module" src="./cyber-world.js?v=20261130-14"></script></body></html>
+</style><style id="nh-coin-journey-style">
+#nhCoinJourney{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:24;contain:strict}
+#nhCoinJourney.coin-crossing{z-index:2147483201}
+#nhCoinJourney[hidden],#nhCoinCaption[hidden]{display:none!important}
+#nhCoinCaption{position:fixed;z-index:23;padding:9px 32px 10px 12px;background:linear-gradient(125deg,#21142cdb,#251730b8);border:1px solid #e2c68c45;border-radius:12px;box-shadow:0 8px 24px #07030d45;pointer-events:none;color:#f9e8cf;font:12px/1.35 system-ui}
+#nhCoinCaption .coinKicker{font:700 9px/1.3 system-ui;letter-spacing:.14em;color:#d9af6d;margin-bottom:4px}
+#nhCoinCaption strong{display:block;font-size:13px;color:#ffe3aa;margin-bottom:3px}
+#nhCoinCaption small{display:block;color:#e6dce9;font-size:11px}
+#nhCoinCaption button{pointer-events:auto;position:absolute;right:6px;top:7px;background:#ffffff12;padding:0;width:24px;height:24px;border-radius:50%;font-size:17px;line-height:1;color:#ffe3aa;border:1px solid #e2c68c45}
+@media(max-width:760px){#nhCoinCaption{padding:6px 30px 7px 9px;background:#160e22e6;max-width:280px!important}#nhCoinCaption strong{font-size:11px}#nhCoinCaption small{font-size:10px}#nhCoinCaption .coinKicker{font-size:8px;margin:0 0 2px}}
+</style><script src="./coin-journey.js?v=1"></script><script src="./letter-travel.js?v=7"></script><script type="module" src="./panda-rig.js?v=20261130-explorer14"></script><script type="module" src="./cyber-world.js?v=20261130-14"></script></body></html>
