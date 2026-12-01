@@ -182,9 +182,9 @@ opening=true;returnFocus=document.activeElement;document.body.classList.add('nh-
 const start=performance.now();let hold=0,opened=fromCinema;
 function centered(now){if(!opening)return;let a;try{a=$('nh-cinema-frame')?.contentWindow?.nhCinema}catch{}if(!opened&&a){try{opened=!!a.open()||a.zoomed}catch{}}
 if(a?.centered){if(!hold)hold=now;if(now-hold>=160){launchCenteredWarp();return}}else hold=0;
-if(now-start>4300){if(a?.zoomed&&readPhoneAperture()){launchCenteredWarp();return}close();return}centerRAF=requestAnimationFrame(centered)}
+if(now-start>3000){if(a?.zoomed&&readPhoneAperture()){launchCenteredWarp();return}finishWarp();return}centerRAF=requestAnimationFrame(centered)}
 centerRAF=requestAnimationFrame(centered)}
 function close(){clearTimeout(transitionTimer);cancelAnimationFrame(centerRAF);cancelAnimationFrame(warpRAF);warp.hidden=true;progress.hidden=true;debris.hidden=true;pullSim=null;opening=false;document.body.classList.remove('nh-cyber-transition');cancelAnimationFrame(raf);flightCanvas.hidden=true;panel.append(flightCanvas);panel.classList.remove('warp-preview');panel.hidden=true;setActive(false);stopVoice();voicePending=false;reader.hidden=true;try{$('nh-cinema-frame')?.contentWindow?.nhCinema?.close()}catch{}returnFocus?.focus?.({preventScroll:true})}
 window.addEventListener('nhCinemaOpen',()=>begin(true));
-const button=$('nh-cinema-code-button');if(button){button.textContent='Entrar no mundo digital ↗';button.addEventListener('click',()=>{setTimeout(()=>{if(!opening&&!active)begin(false)},160)})}else{const root=document.querySelector('#slide-3 .content');if(root){const b=document.createElement('button');b.textContent='Entrar no mundo digital ↗';b.onclick=()=>begin(false);root.append(b)}}
+const button=$('nh-cinema-code-button');if(button){button.textContent='Entrar no mundo digital ↗';button.addEventListener('click',e=>{e.preventDefault();if(!opening&&!active)begin(false)})}else{const root=document.querySelector('#slide-3 .content');if(root){const b=document.createElement('button');b.textContent='Entrar no mundo digital ↗';b.onclick=()=>begin(false);root.append(b)}}
 window.NHCyber={open:()=>begin(false),close};choose(0);
