@@ -3,16 +3,20 @@
 const list=()=>[...document.querySelectorAll('#allSlides .scroll-slide')],reduce=matchMedia('(prefers-reduced-motion: reduce)'),clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
 const overlay=document.createElement('div');overlay.id='nhLetterTravel';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');overlay.innerHTML='<div class="letterMotion"><div class="letterWorld letterOutgoing"></div><div class="letterAperture"><div class="letterWorld letterIncoming"></div></div></div>';document.body.append(overlay);
 const motion=overlay.firstElementChild,outgoing=motion.firstElementChild,aperture=motion.lastElementChild,incoming=aperture.firstElementChild;
-const coinVisual=document.createElement('canvas');coinVisual.width=coinVisual.height=384;coinVisual.className='nhReflectionCoin';coinVisual.hidden=true;coinVisual.setAttribute('aria-hidden','true');motion.append(coinVisual);const coinCtx=coinVisual.getContext('2d');let reflectionKey='',watchdog=0;
+const coinVisual=document.createElement('canvas');coinVisual.width=coinVisual.height=640;coinVisual.className='nhReflectionCoin';coinVisual.hidden=true;coinVisual.setAttribute('aria-hidden','true');motion.append(coinVisual);const coinCtx=coinVisual.getContext('2d');let reflectionKey='',watchdog=0;
 
 function reflectionPose(p,a,W,H){
- const S=(x)=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10)},travel=S(p/.37),turn=S(p/.41),zoom=S((p-.39)/.57),focus=Math.min(W,H)*.225,final=Math.hypot(W,H)*.66,initial=Math.max(8,a.r);
+ const S=x=>{x=clamp(x);return clamp(x*x*x*(x*(x*6-15)+10))};
+ const travel=S(p/.37),turn=S(p/.47),zoom=S((p-.20)/.77);
+ const initial=Math.max(8,a.r),focus=Math.max(initial,Math.min(W,H)*.19),final=Math.max(focus,Math.hypot(W,H)*1.08);
  const r=Math.exp(mix(Math.log(mix(initial,focus,travel)),Math.log(final),zoom));
- const x=mix(a.x,W*.5,travel),y=mix(a.y,H*.5,travel)-Math.sin(Math.PI*travel)*Math.min(35,H*.04);
- const yaw=mix(a.yaw||0,0,turn)+Math.sin(Math.PI*turn)*.58,spin=mix(a.spin||0,0,turn)+Math.sin(Math.PI*turn)*.10;
- const reveal=S((p-.23)/.42),open=r*.86,aspect=Math.max(.16,Math.abs(Math.cos(yaw))),z=Math.min(1,2*open/Math.hypot(W,H));
- return {x,y,r,yaw,spin,reveal,open,aspect,z,alpha:1-S((p-.89)/.09),done:p>=.96};
+ const x=mix(a.x,W*.5,travel),y=mix(a.y,H*.5,travel)-Math.sin(Math.PI*travel)*Math.min(23,H*.025);
+ const yaw=mix(a.yaw||0,0,turn)+Math.sin(Math.PI*turn)*.48,spin=mix(a.spin||0,0,turn)+Math.sin(Math.PI*turn)*.07;
+ const reveal=S((p-.17)/.69),open=r*.98,aspect=Math.max(.16,Math.abs(Math.cos(yaw)));
+ const z=Math.max(.025,Math.min(1,2*r/Math.min(W,H))),warp=1-S((p-.38)/.49),handoff=S((p-.87)/.115);
+ return {x,y,r,yaw,spin,reveal,open,aspect,z,warp,handoff,alpha:1,done:p>=.985};
 }
+
 let destCanvas=null,destPhone=null,destLabel=null,sceneTick=0,activeDestination=null;
 
 // Two weighted directional samples, with a sharp live portal on top.
@@ -111,7 +115,7 @@ function captureScene(world,live=false){
  let extrasKey='';function syncExtras(){const key=['phoneFace','nhBalanceLabel'].map(id=>{const a=d?.getElementById(id);return a?String(a.classList.contains('live'))+String(a.classList.contains('shown')):''}).join('|');if(key===extrasKey)return;extrasKey=key;extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
  syncExtras();return {snapshot,bg,extras,refresh(){const source=sourceCanvas();if(snapshot&&source){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(source,0,0,snapshot.width,snapshot.height)}catch{}}syncExtras()}}
 }
-function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);window.NHGoldCoin?.endReflection?.();coinVisual.hidden=true;coinVisual.style.transform='';coinVisual.style.opacity='';reflectionKey='';motion.classList.remove('coin-reflection');aperture.style.zIndex='';try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
+function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);window.NHGoldCoin?.endReflection?.();coinVisual.hidden=true;coinVisual.style.transform='';coinVisual.style.opacity='';reflectionKey='';motion.classList.remove('coin-reflection');aperture.style.zIndex='';try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.maskImage='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
 function go(j){
  const a=list(),from=current(),to=clamp(Math.round(Number(j)),0,a.length-1);if(busy||!allowed()||from<0||from===to||!a[to])return false;
  if(reduce.matches){scrollInstant(destination(a[to]));syncNav();return true}
@@ -157,7 +161,7 @@ function go(j){
 // use its live 3D snapshot, computed colors, and rendered text positions.
 // No extra GLB scene, no per-frame DOM rasterization, no external screenshot dependency.
 function buildReflectionTexture(el,scene,W,H){
- const canvas=document.createElement('canvas'),k=Math.min(1,820/Math.max(W,H));canvas.width=Math.max(1,Math.round(W*k));canvas.height=Math.max(1,Math.round(H*k));
+ const canvas=document.createElement('canvas'),k=Math.min(1,1080/Math.max(W,H));canvas.width=Math.max(1,Math.round(W*k));canvas.height=Math.max(1,Math.round(H*k));
  const ctx=canvas.getContext('2d',{alpha:false});ctx.scale(canvas.width/W,canvas.height/H);
  const bg=ctx.createRadialGradient(W*.73,H*.42,0,W*.73,H*.42,Math.max(W,H)*.8),css=scene?.bg?.style.background||'';
  const colors=css.match(/#[\da-fA-F]{3,8}\b|rgba?\([^)]*\)/g)||[];bg.addColorStop(0,colors[0]||'#44205e');bg.addColorStop(1,colors[colors.length-1]||'#10091b');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
@@ -179,13 +183,13 @@ function buildReflectionTexture(el,scene,W,H){
 }
 
 function paintReflectionCoin(q){
- if(!coinCtx)return;const key=Math.round(q.yaw*60)+':'+Math.round(q.spin*60)+':'+Math.round((q.reveal||0)*180);if(key===reflectionKey)return;
- const cv=window.NHGoldCoin?.render({yaw:q.yaw,spin:q.spin,engrave:1,form:1,alpha:1,reflection:q.reveal||0});
- coinCtx.clearRect(0,0,384,384);
- if(cv){coinCtx.drawImage(cv,0,0,384,384);reflectionKey=key;return}
+ if(!coinCtx)return;const key=[Math.round(q.yaw*60),Math.round(q.spin*60),Math.round((q.reveal||0)*240),Math.round(q.r*2),Math.round(q.z*1000),Math.round(q.warp*200)].join(':');if(key===reflectionKey)return;
+ const cv=window.NHGoldCoin?.render({yaw:q.yaw,spin:q.spin,engrave:1,form:1,alpha:1,reflection:q.reveal||0,reflectionRadius:q.r,reflectionScale:q.z,reflectionWarp:q.warp});
+ coinCtx.setTransform(1,0,0,1,0,0);coinCtx.clearRect(0,0,coinVisual.width,coinVisual.height);
+ if(cv){coinCtx.drawImage(cv,0,0,coinVisual.width,coinVisual.height);reflectionKey=key;return}
  // The original 3D renderer normally supplies the coin. A lightweight golden
  // face keeps navigation functional when WebGL is unavailable.
- coinCtx.save();coinCtx.translate(192,192);coinCtx.rotate(q.spin);coinCtx.scale(Math.max(.15,Math.abs(Math.cos(q.yaw))),1);const g=coinCtx.createLinearGradient(-150,-150,150,150);g.addColorStop(0,'#fff0af');g.addColorStop(.25,'#b57a21');g.addColorStop(.5,'#ffe199');g.addColorStop(.8,'#91601d');g.addColorStop(1,'#efcc74');coinCtx.fillStyle=g;coinCtx.beginPath();coinCtx.arc(0,0,156,0,2*Math.PI);coinCtx.fill();coinCtx.strokeStyle='#ffdf92';coinCtx.lineWidth=4;coinCtx.beginPath();coinCtx.arc(0,0,133,0,2*Math.PI);coinCtx.stroke();coinCtx.restore()
+ coinCtx.save();coinCtx.scale(coinVisual.width/384,coinVisual.height/384);coinCtx.translate(192,192);coinCtx.rotate(q.spin);coinCtx.scale(Math.max(.15,Math.abs(Math.cos(q.yaw))),1);const g=coinCtx.createLinearGradient(-150,-150,150,150);g.addColorStop(0,'#fff0af');g.addColorStop(.25,'#b57a21');g.addColorStop(.5,'#ffe199');g.addColorStop(.8,'#91601d');g.addColorStop(1,'#efcc74');coinCtx.fillStyle=g;coinCtx.beginPath();coinCtx.arc(0,0,156,0,2*Math.PI);coinCtx.fill();coinCtx.strokeStyle='#ffdf92';coinCtx.lineWidth=4;coinCtx.beginPath();coinCtx.arc(0,0,133,0,2*Math.PI);coinCtx.stroke();coinCtx.restore()
 }
 function goCoin(a,from,to){
  const W=innerWidth,H=innerHeight,api=()=>{try{return document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema}catch{return null}},group=[5,6,0,1,2,7,8,4,3,9,10,11];let start=0,scene=null,frozen=false,last=0,shaderReady=false;
@@ -204,11 +208,16 @@ function goCoin(a,from,to){
   const first=reflectionPose(0,origin,W,H);paintReflectionCoin(first);coinVisual.style.transform='translate3d('+first.x+'px,'+first.y+'px,0) translate(-50%,-50%) scale('+(first.r*2.72/384)+')';coinVisual.style.opacity='1';
  }catch(e){fail(e);return true}
  function frame(now){
-  if(!busy)return;try{if(!allowed()){finish();return}if(!start)start=now;const p=clamp((now-start)/2650),q=reflectionPose(p,origin,W,H);if(!frozen&&p>.16){scene?.refresh();api()?.pause(true);frozen=true;try{const texture=buildReflectionTexture(a[to],scene,W,H);shaderReady=!!window.NHGoldCoin?.beginReflection?.(texture,W,H);reflectionKey=''}catch(e){console.warn('Prévia do reflexo indisponível',e)}}
+  if(!busy)return;try{if(!allowed()){finish();return}if(!start)start=now;const p=clamp((now-start)/2850),q=reflectionPose(p,origin,W,H);if(!frozen&&p>.10){scene?.refresh();api()?.pause(true);frozen=true;try{const texture=buildReflectionTexture(a[to],scene,W,H);shaderReady=!!window.NHGoldCoin?.beginReflection?.(texture,W,H);reflectionKey=''}catch(e){console.warn('Prévia do reflexo indisponível',e)}}
    if(now-last>30||!last){paintReflectionCoin(q);last=now}
    coinVisual.style.transform='translate3d('+q.x.toFixed(2)+'px,'+q.y.toFixed(2)+'px,0) translate(-50%,-50%) scale('+(q.r*2.72/384).toFixed(5)+')';coinVisual.style.opacity=String(q.alpha);
    const dark=ease((p-.12)/.36);outgoing.style.opacity=String(1-.72*dark);outgoing.style.transform='scale('+(1+.045*dark)+')';
-   const rx=q.open*q.aspect,ry=q.open;const handoff=shaderReady?ease((p-.64)/.25):q.reveal;aperture.style.opacity=String(handoff);aperture.style.clipPath=q.done?'none':'ellipse('+rx.toFixed(2)+'px '+ry.toFixed(2)+'px at '+q.x.toFixed(2)+'px '+q.y.toFixed(2)+'px)';
+   const rx=q.open*q.aspect,ry=q.open;
+   if(shaderReady){
+    aperture.style.clipPath='none';aperture.style.maskImage='none';aperture.style.opacity=String(q.handoff);
+   }else{
+    aperture.style.clipPath='none';aperture.style.maskImage=q.done?'none':'radial-gradient(ellipse '+rx.toFixed(2)+'px '+ry.toFixed(2)+'px at '+q.x.toFixed(2)+'px '+q.y.toFixed(2)+'px, #000 0%, #000 72%, transparent 100%)';aperture.style.opacity=String(q.reveal);
+   }
    // A real miniature of the destination grows from the coin's face, with the
    // aperture attached to the same projected coin and no replacement image.
    const z=Math.max(.025,q.z),tx=q.x-W*z*.5,ty=q.y-H*z*.5;incoming.style.transform='translate3d('+tx.toFixed(2)+'px,'+ty.toFixed(2)+'px,0) scale('+z.toFixed(5)+')';
