@@ -29,13 +29,23 @@ if(bones.spine2){bones.spine2.rotateX(mix(-.14,.27,turn)*drive);bones.spine2.rot
 if(bones.head){bones.head.rotateX(mix(.12,.28,turn)*drive+.025*breath);bones.head.rotateY(-.25*turn-.06*breath*drive);bones.head.rotateZ(.06*shake*drive)}
 avatar.rotation.z=lean+.018*shake*drive;avatar.position.set(mix(.045,.13,turn)*drive,-.035-.095*drive+.018*breath*drive,0);avatar.updateMatrixWorld(true);
 for(let i=0;i<2;i++){const side=i?'l':'r',foot=bones[side+'_foot'],knee=bones[side+'_leg'],hip=bones[side+'_upleg'],hand=bones[side+'_hand'],elbow=bones[side+'_forearm'],shoulder=bones[side+'_arm'];const phase=(cycle+i*.5)%1;const f=originalFeet[i];if(f){const swing=phase>.63?smooth((phase-.63)/.37):0;const stride=phase<=.63?mix(.12,-.12,phase/.63):mix(-.12,.12,swing);const lift=phase>.63?Math.sin(Math.PI*swing)*.095:0;const gait=turn*drive;const target=f.clone();target.x+=stride*gait+(i?-.025:.025)*drive;target.y+=lift*gait;target.z+=stride*.48*gait;aimLimb(foot,[knee,hip],target)}
-if(shoulder&&hand){const sp=shoulder.getWorldPosition(new THREE.Vector3()),reach=new THREE.Vector3(mix(-.20,-.085,turn),mix(-.18,.08,turn)+(i?-.065:0),mix(.10,-.07,turn));reach.x-=.055*drive;reach.y+=.016*shake*drive;aimLimb(hand,[elbow,shoulder],sp.add(reach));}
+
+}
+// Two hands converge on the same rope segment after the full-body lean and foot IK.
+avatar.updateMatrixWorld(true);
+const rs=bones.r_arm,ls=bones.l_arm;
+if(rs&&ls){
+ const rp=rs.getWorldPosition(new THREE.Vector3()),lp=ls.getWorldPosition(new THREE.Vector3());
+ const mid=rp.clone().add(lp).multiplyScalar(.5);
+ const grip=mid.clone().add(new THREE.Vector3(mix(-.22,-.08,turn)-.04*drive,mix(-.18,.025,turn),mix(.23,-.15,turn)));
+ const ropeAxis=new THREE.Vector3(-.8,-.48,0).normalize();
+ for(let pass=0;pass<2;pass++){for(let i=0;i<2;i++){const side=i?'l':'r',hand=bones[side+'_hand'],elbow=bones[side+'_forearm'],shoulder=bones[side+'_arm'];const point=grip.clone().addScaledVector(ropeAxis,i?.045:-.045);aimLimb(hand,[elbow,shoulder],point)}}
 }
 avatar.updateMatrixWorld(true);renderer.render(scene,camera);
 const size=scale*2.7,top=baseY-scale*.247-size/2;ctx.drawImage(renderer.domElement,baseX-size/2,top,size,size);
 function projectBone(b){if(!b)return null;const v=b.getWorldPosition(new THREE.Vector3()).project(camera);return [baseX-size/2+(v.x+1)*size/2,top+(1-v.y)*size/2]}
-const hand=projectBone(bones.r_hand)||[baseX-scale*.22,baseY-scale*.30],shoulder=projectBone(bones.r_arm)||hand;
-avatar.rotation.set(0,0,0);avatar.position.set(0,0,0);return {hand,shoulder,turn,strain:drive}}};window.Cookie3D.render=function(ctx,a,opt={}){if(!ready)return originalRender(ctx,a,{...opt,propsOnly:true});try{if(!opt.assistant)originalRender(ctx,a,{...opt,propsOnly:true});animate(a,opt);renderer.render(scene,camera);const size=a.s*2.7;ctx.drawImage(renderer.domElement,a.dogX-size/2,a.dogY-a.s*.247-size/2,size,size)}catch(e){console.warn('Panda rig render',e);ready=false;delete dock.dataset.pandaRig;window.PandaRig.ready=false;originalRender(ctx,a,{...opt,propsOnly:true})}};try{await cacheBytes(bytes)}catch{} }catch(e){status.textContent='Não foi possível carregar: '+e.message;console.warn(e)}finally{loading=false}}
+const hand=projectBone(bones.r_hand)||[baseX-scale*.22,baseY-scale*.30],otherHand=projectBone(bones.l_hand)||hand,shoulder=projectBone(bones.r_arm)||hand;
+avatar.rotation.set(0,0,0);avatar.position.set(0,0,0);return {hand,otherHand,shoulder,turn,strain:drive}}};window.Cookie3D.render=function(ctx,a,opt={}){if(!ready)return originalRender(ctx,a,{...opt,propsOnly:true});try{if(!opt.assistant)originalRender(ctx,a,{...opt,propsOnly:true});animate(a,opt);renderer.render(scene,camera);const size=a.s*2.7;ctx.drawImage(renderer.domElement,a.dogX-size/2,a.dogY-a.s*.247-size/2,size,size)}catch(e){console.warn('Panda rig render',e);ready=false;delete dock.dataset.pandaRig;window.PandaRig.ready=false;originalRender(ctx,a,{...opt,propsOnly:true})}};try{await cacheBytes(bytes)}catch{} }catch(e){status.textContent='Não foi possível carregar: '+e.message;console.warn(e)}finally{loading=false}}
 window.NHPandaLoad=load;
 input.addEventListener('change',async()=>{const f=input.files?.[0];if(f)await load(await f.arrayBuffer())});
 (async()=>{try{const b=await getCached();if(b){await load(b);if(ready)return}}catch{}try{const res=await fetch('./assets/panda.glb');if(res.ok){await load(await res.arrayBuffer());if(ready)return}}catch{}status.textContent='Carregue o GLB original uma vez. O panda será desenhado diretamente, sem marca, dicas ou visualizador externo.'})();
