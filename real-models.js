@@ -11,13 +11,9 @@ const loader=new GLTFLoader(),cache=new Map(),pending=new Map(),failed=new Map()
 // Load user uploads from the repository root, retaining original material data.
 // Also support the original filenames if those are uploaded without renaming.
 async function sourceFile(id){
-  const [name]=originals[id];
- const paths=[name,files[id],'assets/real-models/'+files[id]];
- for(const path of [...new Set(paths)]){
-  const url=new URL('./'+path+'?v=root25',location.href);
-  try{const response=await fetch(url,{method:'HEAD',cache:'no-cache'});if(response.ok)return url.href}catch{}
- }
- throw new Error('Modelo não encontrado na raiz: '+id)
+ const [name]=originals[id];const paths=[files[id],'assets/real-models/'+files[id],name];
+ for(const path of [...new Set(paths)]){const url=new URL('./'+path,location.href);try{const response=await fetch(url,{method:'HEAD'});if(response.ok&&!/text\/html/i.test(response.headers.get('content-type')||''))return url.href}catch{}}
+ throw new Error('Modelo não encontrado: '+id)
 }
 // Cinematic lighting only: keep geometry, cameras, animation and interaction intact.
 const hdrCache=new Map();
@@ -72,10 +68,10 @@ async function setPandaPhoto(asset){
  }
 }
 function fetchAsset(id){if(cache.has(id))return Promise.resolve(cache.get(id));if(pending.has(id))return pending.get(id);if(failed.has(id)&&performance.now()-failed.get(id)<30000)return Promise.resolve(null);
- const p=sourceFile(id).then(url=>loader.loadAsync(url)).then(async g=>{const asset=normalize(g.scene,id);if(id==='photos'){try{await setPandaPhoto(asset)}catch(e){console.warn('Foto original: usando superfície alternativa',e);try{const tex=await new THREE.TextureLoader().loadAsync(new URL('./assets/panda-couple.webp',location.href).href);tex.colorSpace=THREE.SRGBColorSpace;const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.15,1.15),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,toneMapped:false}));asset.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(asset);panel.position.set(0,.12,box.max.z/asset.scale.z+.015);panel.scale.setScalar(1/asset.scale.x);asset.add(panel)}catch(err){console.warn('Textura dos pandas indisponível',err)}}}cache.set(id,asset);failed.delete(id);return asset}).catch(err=>{failed.set(id,performance.now());console.info('Modelo original ainda indisponível:',id);return null}).finally(()=>pending.delete(id));pending.set(id,p);return p
+ const p=(async()=>{const paths=[files[id],'assets/real-models/'+files[id],originals[id][0]];let error;for(const path of [...new Set(paths)]){try{return await loader.loadAsync(new URL('./'+path,location.href).href)}catch(e){error=e}}throw error})().then(async g=>{const asset=normalize(g.scene,id);if(id==='photos'){try{await setPandaPhoto(asset)}catch(e){console.warn('Foto original: usando superfície alternativa',e);try{const tex=await new THREE.TextureLoader().loadAsync(new URL('./assets/panda-couple.webp',location.href).href);tex.colorSpace=THREE.SRGBColorSpace;const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.15,1.15),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,toneMapped:false}));asset.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(asset);panel.position.set(0,.12,box.max.z/asset.scale.z+.015);panel.scale.setScalar(1/asset.scale.x);asset.add(panel)}catch(err){console.warn('Textura dos pandas indisponível',err)}}}cache.set(id,asset);failed.delete(id);return asset}).catch(err=>{failed.set(id,performance.now());console.info('Modelo original ainda indisponível:',id);return null}).finally(()=>pending.delete(id));pending.set(id,p);return p
 }
 const defs={
- 5:[['photos',1.19,-.67,.53,.17,-.08],['camera',1.03,.73,-.48,.04,.24]],
+ 5:[['photos',1.12,-.76,.56,.17,-.08],['camera',1.25,.72,-.40,.48,.10]],
  6:[['ring',.88,-.68,.18,.04,.29],['ring',.88,.66,.18,.16,-.29],['heart',.43,0,-.72,.35,0]],
  0:[['heart',1.48,0,0,.05,0],['ring',.75,-.93,-.68,-.25,.55],['ring',.75,.93,-.68,-.25,-.55]],
  7:[['server',1.35,-.54,-.17,0,.35],['cloud',.85,.70,.47,.16,-.22]],
@@ -91,7 +87,7 @@ if(embedded){
  function hide(){if(renderer){renderer.domElement.style.display='none';renderer.domElement.dataset.active='0'}active=false}
  function build(id){const def=defs[id],key=id+':'+def.map(a=>cache.has(a[0])?'1':'0').join('');if(key===lastBuilt)return;lastBuilt=key;root.clear();def.forEach(([name,scale,x,y,z,rot],j)=>{const source=cache.get(name);if(!source)return;const object=source.clone(true);const group=new THREE.Group();group.userData.portalAsset=name;group.add(object);group.position.set(x,y,z);group.rotation.set(0,rot,name==='photos'?.17:j===0?-.035:.035);group.scale.setScalar(scale);root.add(group)})}
  function draw(id,now,quality=.8){const def=defs[id];if(!def){hide();return false}for(const [name] of def)if(!cache.has(name)&&!pending.has(name))fetchAsset(name);
- if(!(id===5?def.some(item=>cache.has(item[0])):cache.has(def[0][0]))||!init()){hide();return false}
+ if(!(id===5?def.every(item=>cache.has(item[0])):cache.has(def[0][0]))||!init()){hide();return false}
  build(id);const r=original.getBoundingClientRect();if(r.width<4||r.height<4){hide();return false}const cv=renderer.domElement;cv.style.display='block';cv.dataset.active='1';const desired=window.NHQuality.ratio(r.width,r.height,quality,2);if(width!==Math.round(r.width)||height!==Math.round(r.height)||Math.abs(desired-pixelRatio)>.085){width=Math.round(r.width);height=Math.round(r.height);Object.assign(cv.style,{left:r.left+'px',top:r.top+'px',width:width+'px',height:height+'px'});pixelRatio=desired;renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);camera.aspect=width/height;camera.position.set(0,0,7.6/Math.min(1,camera.aspect));camera.updateProjectionMatrix()}else{cv.style.left=r.left+'px';cv.style.top=r.top+'px'}
  if(id!==lastScene||now-last>1000/(quality>=.55?60:30)-2||!active){last=now;lastScene=id;active=true;const t=now/1000;root.rotation.y=matchMedia('(prefers-reduced-motion:reduce)').matches?0:Math.sin(t*.75)*(id===5?.10:.28);root.position.y=Math.sin(t*.95)*.085;root.children.forEach((g,j)=>{g.rotation.x=Math.sin(t*.7+j)*.04});camX+=( (motionReduced.matches?0:pointerX*.20)-camX)*.08;camY+=((motionReduced.matches?0:-pointerY*.13)-camY)*.08;camera.position.x=camX;camera.position.y=camY;camera.lookAt(0,0,0);renderer.render(scene,camera)}
  return true}
