@@ -64,7 +64,7 @@ for(let i=0;i<MODULES.length;i++){const m=MODULES[i],side=i%2?1:-1,x=side*5.12,z
 const pos=[];for(let i=0;i<150;i++)pos.push((Math.random()-.5)*9,.4+Math.random()*4.7,6-Math.random()*length);const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));world.add(new THREE.Points(pg,new THREE.PointsMaterial({color:0x65d6ff,size:.045,transparent:true,opacity:.75})));
 const resize=()=>{const w=stage.clientWidth,h=stage.clientHeight;if(w&&h){const d=window.NHQuality.ratio(w,h,renderer.userData.quality.value,2);renderer.userData.pixelRatio=d;renderer.setPixelRatio(d);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=stationFov(camera.aspect,stations[selected]);camera.updateProjectionMatrix()}};resizeObserver=new ResizeObserver(resize);resizeObserver.observe(stage);resize();choose(0);camera.position.set(0,2.05,5.5);look.set(0,2.05,-7);camera.lookAt(look);initialized=true;loadPanda()}catch(err){failed=true;fallback.hidden=false;status.textContent='Modo de leitura: WebGL indisponível.';console.warn(err)}}
 
-// Faber audio amplitude drives a small 3D mouth anchored to the original head.
+// Faber audio amplitude deforms the original muzzle texture.
 // The supplied GLB has no jaw or facial morph targets; preserve the original geometry.
 function buildMouth(root){
  if(!rig.head||!panda)return;
@@ -76,20 +76,53 @@ function buildMouth(root){
  const eyes=[];root.traverse(o=>{if(/^Eye\.[LR](?:_|$)/i.test(o.name))eyes.push(panda.worldToLocal(o.getWorldPosition(new THREE.Vector3())))});
  const eye=eyes.length?eyes.reduce((v,p)=>v.add(p),new THREE.Vector3()).multiplyScalar(1/eyes.length):new THREE.Vector3(center.x,center.y+size.y*.1,headBox.max.z);
  const forward=new THREE.Vector3(eye.x-center.x,0,eye.z-center.z);if(forward.length()<.025)forward.set(0,0,1);forward.normalize();
- // Find the front surface of the muzzle with a ray through the lower face.
- const y=Math.max(headBox.min.y+size.y*.19,Math.min(headBox.max.y-size.y*.25,eye.y-size.y*.36));
- const at=new THREE.Vector3(center.x,y,center.z),front=at.clone().addScaledVector(forward,Math.max(.9,size.z*2));
- const ray=new THREE.Raycaster(panda.localToWorld(front.clone()),forward.clone().negate().transformDirection(panda.matrixWorld),0,3);
+ // Animate the painted mouth on the actual muzzle, not a floating oval.
+ const y=THREE.MathUtils.clamp(eye.y-size.y*.25,headBox.min.y+size.y*.26,headBox.max.y-size.y*.25);
+ const at=new THREE.Vector3(center.x,y,center.z),up=new THREE.Vector3(0,1,0),right=new THREE.Vector3().crossVectors(up,forward).normalize();
  for(const m of bodyMeshes){m.computeBoundingSphere();m.computeBoundingBox()}
- const hit=ray.intersectObjects(bodyMeshes,false)[0];const point=hit?panda.worldToLocal(hit.point.clone()):at.clone().addScaledVector(forward,size.z*.48);
- const group=new THREE.Group();group.position.copy(point).addScaledVector(forward,.008);group.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),forward);panda.add(group);
- const baseW=THREE.MathUtils.clamp(size.x*.125,.042,.105),baseH=THREE.MathUtils.clamp(size.y*.065,.026,.060);
- const dark=new THREE.Mesh(new THREE.SphereGeometry(1,28,16),new THREE.MeshBasicMaterial({color:0x21141e}));dark.scale.set(baseW,baseH,.009);group.add(dark);
- const tongue=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),new THREE.MeshBasicMaterial({color:0xb96e83}));tongue.scale.set(baseW*.45,baseH*.25,.003);tongue.position.set(0,-baseH*.28,.008);group.add(tongue);
- panda.updateMatrixWorld(true);head.attach(group);group.visible=false;
- faceMouth={group,dark,tongue,baseW,baseH}; 
+ function sample(dx,dy){
+  const p=at.clone().addScaledVector(right,dx).addScaledVector(up,dy);
+  const front=p.clone().addScaledVector(forward,Math.max(.9,size.z*2));
+  const ray=new THREE.Raycaster(panda.localToWorld(front),forward.clone().negate().transformDirection(panda.matrixWorld),0,3);
+  return ray.intersectObjects(bodyMeshes,false).find(h=>h.uv&&h.face);
+ }
+ const halfW=THREE.MathUtils.clamp(size.x*.14,.055,.12),halfH=THREE.MathUtils.clamp(size.y*.09,.038,.075);
+ const hit=sample(0,0),hx=sample(halfW*.48,0),hy=sample(0,halfH*.48);
+ if(!hit||!hx||!hy||hx.object!==hit.object||hy.object!==hit.object)return;
+ const mesh=hit.object,index=hit.face.materialIndex||0,source=Array.isArray(mesh.material)?mesh.material[index]:mesh.material;
+ if(!source?.map)return;
+ const mat=source.clone(),map=mat.map;map.updateMatrix();
+ const uv=hit.uv.clone().applyMatrix3(map.matrix),ux=hx.uv.clone().applyMatrix3(map.matrix).sub(uv).multiplyScalar(1/.48),uy=hy.uv.clone().applyMatrix3(map.matrix).sub(uv).multiplyScalar(1/.48);
+ const det=ux.x*uy.y-ux.y*uy.x;if(Math.abs(det)<1e-8)return;
+ const openness={value:0},roundness={value:0},previous=source.onBeforeCompile;
+ mat.onBeforeCompile=shader=>{
+  previous?.call(mat,shader);
+  Object.assign(shader.uniforms,{nhMouthCenter:{value:uv},nhMouthX:{value:ux},nhMouthY:{value:uy},nhMouthOpen:openness,nhMouthRound:roundness});
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 nhMouthCenter,nhMouthX,nhMouthY;\nuniform float nhMouthOpen,nhMouthRound;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+#ifdef USE_MAP
+ vec2 delta=vMapUv-nhMouthCenter;
+ float determinant=nhMouthX.x*nhMouthY.y-nhMouthX.y*nhMouthY.x;
+ vec2 local=vec2(delta.x*nhMouthY.y-delta.y*nhMouthY.x,nhMouthX.x*delta.y-nhMouthX.y*delta.x)/determinant;
+ float falloff=(1.0-smoothstep(0.45,1.0,abs(local.x)))*(1.0-smoothstep(0.40,1.0,abs(local.y)));
+ float open=clamp(nhMouthOpen,0.0,1.0)*falloff;
+ vec2 warped=local;
+ warped.y/=1.0+2.0*open;
+ warped.x/=1.0+open*(0.18-0.32*nhMouthRound);
+ vec2 mouthUV=nhMouthCenter+nhMouthX*warped.x+nhMouthY*warped.y;
+ vec4 sampledDiffuseColor=texture2D(map,mouthUV);
+ #ifdef DECODE_VIDEO_TEXTURE
+ sampledDiffuseColor=sRGBTransferEOTF(sampledDiffuseColor);
+ #endif
+ diffuseColor*=sampledDiffuseColor;
+#endif
+`);
+ };
+ mat.customProgramCacheKey=()=> 'nh-real-mouth-texture-v44';mat.needsUpdate=true;
+ if(Array.isArray(mesh.material)){mesh.material=mesh.material.slice();mesh.material[index]=mat}else mesh.material=mat;
+ faceMouth={openness,roundness};
 }
-function animateMouth(){if(!faceMouth)return;const {group,dark,tongue,baseW,baseH}=faceMouth;group.visible=mouthOpen>.045;dark.scale.set(baseW*(.90+.14*mouthOpen-.14*mouthRound),baseH*(.14+.94*mouthOpen),.009);tongue.visible=mouthOpen>.45;tongue.scale.set(baseW*.43,baseH*.23*mouthOpen,.003);tongue.position.y=-baseH*.25*mouthOpen}
+function animateMouth(){if(!faceMouth)return;faceMouth.openness.value=mouthOpen;faceMouth.roundness.value=mouthRound}
 
 async function loadPanda(){if(loadingPanda||panda)return;loadingPanda=true;status.textContent='Cookie está atravessando o portal…';try{const model=await new GLTFLoader().loadAsync('./assets/panda.glb');const root=SkeletonUtils.clone(model.scene);root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.pose();if(o.isMesh)o.frustumCulled=false});root.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(root,true),sz=b.getSize(new THREE.Vector3()),ct=b.getCenter(new THREE.Vector3()),scale=1.42/Math.max(.001,sz.y);root.scale.multiplyScalar(scale);root.position.add(new THREE.Vector3(-ct.x*scale,-b.min.y*scale,-ct.z*scale));panda=new THREE.Group();panda.add(root);world.add(panda);panda.position.copy(pandaGoal);panda.visible=true;root.traverse(o=>{if(o.isBone){rest.push([o,o.quaternion.clone()]);rig[o.name.toLowerCase().replace(/_jnt_\d+$/,'')]=o}});panda.updateMatrixWorld(true);for(const side of ['r','l']){const hip=rig[side+'_upleg'],knee=rig[side+'_leg'],foot=rig[side+'_foot'],shoulder=rig[side+'_arm'],elbow=rig[side+'_forearm'],hand=rig[side+'_hand'];if(hip&&knee&&foot)legs.push({side,hip,knee,foot,base:panda.worldToLocal(foot.getWorldPosition(new THREE.Vector3()))});if(shoulder&&elbow&&hand){const base=panda.worldToLocal(shoulder.getWorldPosition(new THREE.Vector3()));arms.push({side,shoulder,elbow,hand,base})}}try{buildMouth(root)}catch(e){console.warn('Cookie facial rig',e)}planPanda();mixer=new THREE.AnimationMixer(root);for(const [key,re] of [['idle',/idle|stand|breath/i],['walk',/walk|run/i],['talk',/talk|speak|wave/i]]){const clip=model.animations.find(a=>re.test(a.name));if(clip)clipSet[key]=mixer.clipAction(clip)}status.textContent='';}catch(e){status.textContent='Modelo 3D do Cookie indisponível; as explicações continuam disponíveis.';console.warn(e)}finally{loadingPanda=false}}
 
