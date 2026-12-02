@@ -1,6 +1,7 @@
 
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const embedded=new URLSearchParams(location.search).has('embed')&&location.pathname.endsWith('cinema-3d.html');
 const files={coin:'coin.glb',photos:'photos.glb',camera:'camera.glb',ring:'ring.glb',heart:'heart.glb',server:'server.glb',cloud:'cloud.glb',card:'card.glb',chart:'chart.glb',quest:'quest.glb',trophy:'trophy.glb'};
@@ -18,9 +19,22 @@ async function sourceFile(id){
  }
  throw new Error('Modelo não encontrado na raiz: '+id)
 }
-function configure(renderer,scene){renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;renderer.setClearColor(0x000000,0);
- const pmrem=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment();scene.environment=pmrem.fromScene(room,.05).texture;room.dispose();pmrem.dispose();
- scene.add(new THREE.HemisphereLight(0xf8f6ff,0x625a69,.85));scene.environmentIntensity=1.05;for(const [color,power,x,y,z] of [[0xfff9ec,2.2,-4,5,6],[0xd6dcff,1.35,4,2,-4],[0xffe7e9,.8,3,-2,4]]){const l=new THREE.DirectionalLight(color,power);l.position.set(x,y,z);scene.add(l)}
+// Cinematic lighting only: keep geometry, cameras, animation and interaction intact.
+const hdrCache=new Map();
+function studioHDR(name){
+ if(!hdrCache.has(name)){
+  const local=new URL('./'+name+'_4k.hdr',location.href).href;
+  const remote='https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/'+name+'_2k.hdr';
+  const load=async()=>{let url=remote;try{const r=await fetch(local,{method:'HEAD'});if(r.ok&&!/text\/html/i.test(r.headers.get('content-type')||''))url=local}catch{};try{return await new RGBELoader().loadAsync(url)}catch(e){if(url!==remote)return new RGBELoader().loadAsync(remote);throw e}};
+  hdrCache.set(name,load().catch(e=>{hdrCache.delete(name);throw e}));
+ }return hdrCache.get(name)
+}
+function configure(renderer,scene){renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.setClearColor(0x000000,0);
+ const pmrem=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment();scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();
+ scene.environmentIntensity=1.20;
+ scene.add(new THREE.HemisphereLight(0xfff4ec,0x382738,.48));
+ for(const [color,power,x,y,z] of [[0xffe1b5,2.6,-4,5,6],[0xf5a9de,1.65,4,2,-4],[0xfff6e7,.55,3,-2,4]]){const l=new THREE.DirectionalLight(color,power);l.position.set(x,y,z);scene.add(l)}
+ studioHDR(embedded?'studio_small_01':'studio_small_06').then(hdr=>{const gen=new THREE.PMREMGenerator(renderer);try{const target=gen.fromEquirectangular(hdr);const previous=scene.environment;scene.environment=target.texture;scene.userData.nhStudioTarget=target;previous?.dispose();}finally{gen.dispose()}}).catch(e=>console.info('Studio HDRI indisponível; iluminação de estúdio local preservada',e));
 }
 function normalize(src,id){const model=src.clone(true),outer=new THREE.Group(),pivot=new THREE.Group();outer.add(pivot);pivot.add(model);
  if(id==='coin'||id==='card'||id==='quest')pivot.rotation.y=Math.PI/2;
@@ -35,7 +49,7 @@ function normalize(src,id){const model=src.clone(true),outer=new THREE.Group(),p
  pivot.updateMatrixWorld(true);let b=new THREE.Box3().setFromObject(pivot),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3()),span=Math.max(size.x,size.y,size.z);if(!Number.isFinite(span)||span<1e-8)throw Error('empty '+id);
  pivot.position.sub(center);outer.scale.setScalar(2/span);outer.updateMatrixWorld(true);
  // Keep GLTF materials and all original texture data. Only improve sampling.
- model.traverse(o=>{if(!o.isMesh)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m)for(const k of Object.keys(m)){const tex=m[k];if(tex?.isTexture){tex.anisotropy=8;tex.needsUpdate=true}}});
+ model.traverse(o=>{if(!o.isMesh)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){if(m.isMeshStandardMaterial){m.envMapIntensity=1.15;if(m.metalness>.55&&!m.roughnessMap)m.roughness=Math.max(.14,m.roughness*.83);m.needsUpdate=true;}for(const k of Object.keys(m)){const tex=m[k];if(tex?.isTexture){tex.anisotropy=8;tex.needsUpdate=true}}}});
  return outer
 }
 async function setPandaPhoto(asset){
