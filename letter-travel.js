@@ -258,7 +258,7 @@ function goDrop(a,from,to){
  const W=innerWidth,H=innerHeight,dir=to>from?1:-1,gap=H*.92,span=H+gap,depth=Math.min(W,H)*.16;
  const api=()=>{try{return document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema}catch{return null}},groups=[5,6,0,1,2,7,8,4,3,9,10,11];
  const smooth=x=>{x=clamp(x);return x*x*x*(10+x*(-15+6*x))};
- let origin,sourceScene,targetScene,switched=false,start=0,lastTime=0,clock=0,live=0;
+ let origin,sourceScene,targetScene,switched=false,start=0,lastTime=0,clock=0,live=0,physics=null,acc=0,arrival=null;
  busy=true;activeDestination=a[to];document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();
  const shaft=document.createElement('canvas');shaft.className='nhDropShaft';shaft.setAttribute('aria-hidden','true');const ctx=shaft.getContext('2d');const pixel=Math.min(1.5,devicePixelRatio||1);shaft.width=Math.round(W*pixel);shaft.height=Math.round(H*pixel);motion.prepend(shaft);
  function cleanup(){shaft.remove();motion.classList.remove('nh-room-drop')}
@@ -287,36 +287,42 @@ function goDrop(a,from,to){
   sourceScene=captureScene(outgoing);sourceScene.bg.style.display='block';outgoing.append(cloneSlide(a[from],a[from].getBoundingClientRect().top));const head=cloneHeader();if(head)outgoing.append(head);
   aperture.style.background='transparent';aperture.style.clipPath='none';aperture.style.maskImage='none';aperture.style.opacity='1';aperture.style.zIndex='3';incoming.style.transform='translate3d(0,'+(dir*span)+'px,0)';outgoing.style.transform='none';
   overlay.hidden=false;coinVisual.hidden=false;api()?.pause(false);
+  const side=origin.x>W*.55?-1:1;physics={x:origin.x,y:origin.y,vx:side*W*.47,vy:-dir*H*.34,yaw:origin.yaw||0,spin:origin.spin||0,pitch:0,wy:side*8.4,wz:dir*5.2,wx:side*3.7,cam:0,cvy:0,cx:0,cvx:0,age:0};
   const first={...origin,reveal:0,z:1,warp:0};paintReflectionCoin(first);coinSurface().style.transform='translate3d('+origin.x+'px,'+origin.y+'px,0) translate(-50%,-50%) scale('+(origin.r*2.72/384)+')';coinSurface().style.opacity='1';
  }catch(e){fail(e);return true}
  watchdog=setTimeout(()=>{if(busy){scrollInstant(destination(a[to]));finish()}},10500);
  function frame(now){if(!busy)return;try{
   if(!allowed()){scrollInstant(destination(a[to]));finish();return}if(!start){start=lastTime=now}clock+=Math.min(45,Math.max(0,now-lastTime));lastTime=now;
-  const p=clamp(clock/4400),focus=smooth(p/.24),fall=smooth((p-.23)/.64),settle=smooth((p-.81)/.19),cam=span*fall,zoom=1+.09*focus*(1-fall);
-  if(!switched&&p<.42&&now-live>50){sourceScene.refresh();live=now}
-  if(!switched&&p>=.42){switched=true;a[to].classList.add('nh-portal-ready','visible');scrollInstant(destination(a[to]));api()?.portalScene?.(groups[to]??11,Number(document.getElementById('qty')?.value||0));api()?.pause(false);targetScene=captureScene(incoming,true);targetScene.bg.style.display='block';aperture.style.background='transparent';incoming.append(cloneSlide(a[to],a[to].getBoundingClientRect().top));const h=cloneHeader();if(h)incoming.append(h)}
+  const p=clamp(clock/4400),q=physics,end=window.NHCoinJourney?.reflectionDestination?.(),dt=1/120;
+  // Fixed-step semi-implicit Euler: gravity, linear drag, angular drag.
+  // The virtual camera has its own mass-spring-damper response.
+  const slow=1-.76*Math.exp(-Math.pow((p-.48)/.12,2));
+  acc+=Math.min(.045,Math.max(0,clock-(q.lastClock||0))/1000)*slow;q.lastClock=clock;
+  while(acc>=dt){
+   q.age+=dt;
+   if(!arrival){
+    q.vx*=Math.exp(-1.65*dt);q.vy+=dir*H*2.15*dt;q.vy*=Math.exp(-.28*dt);q.x+=q.vx*dt;q.y+=q.vy*dt;
+    const wallL=W*.09,wallR=W*.91;if(q.x<wallL){q.x=wallL;q.vx=Math.abs(q.vx)*.52}if(q.x>wallR){q.x=wallR;q.vx=-Math.abs(q.vx)*.52}
+    q.yaw+=q.wy*dt;q.spin+=q.wz*dt;q.pitch+=q.wx*dt;q.wy*=Math.exp(-.32*dt);q.wz*=Math.exp(-.38*dt);q.wx*=Math.exp(-.65*dt);
+    const targetY=span+(end?.y??H*.65);if(dir*(q.y-(dir*span+(end?.y??H*.65)))>=0||p>.80){arrival={x:q.x,y:q.y,yaw:q.yaw,spin:q.spin,pitch:q.pitch,at:clock};}
+   }
+   const desired=clamp(dir*(q.y-H*.55),0,span),desiredX=(q.x-origin.x)*.30;
+   q.cvy+=(desired-q.cam)*32*dt-q.cvy*9.5*dt;q.cam=clamp(q.cam+q.cvy*dt,0,span);
+   q.cvx+=(desiredX-q.cx)*24*dt-q.cvx*8*dt;q.cx+=q.cvx*dt;
+   acc-=dt;
+  }
+  const land=arrival?smooth(clamp((clock-arrival.at)/Math.max(240,4400-arrival.at))):0;
+  const cam=mix(q.cam,span,land),cx=mix(q.cx,0,land),zoom=1+.045*Math.sin(Math.PI*clamp(p/.8))*(1-land);
+  if(!switched&&cam<H*.78&&now-live>50){sourceScene.refresh();live=now}
+  if(!switched&&(cam>=H*.78||p>.63)){switched=true;a[to].classList.add('nh-portal-ready','visible');scrollInstant(destination(a[to]));api()?.portalScene?.(groups[to]??11,Number(document.getElementById('qty')?.value||0));api()?.pause(false);targetScene=captureScene(incoming,true);targetScene.bg.style.display='block';aperture.style.background='transparent';incoming.append(cloneSlide(a[to],a[to].getBoundingClientRect().top));const h=cloneHeader();if(h)incoming.append(h)}
   if(switched&&now-live>50){targetScene?.refresh();live=now}
   backstage(cam);
-  outgoing.style.transform='translate3d(0,'+(-dir*cam)+'px,0) scale('+zoom+')';incoming.style.transform='translate3d(0,'+(dir*(span-cam))+'px,0)';
-  // A thrown coin follows a curved ballistic arc, then a continuous
-  // slow-motion interval before gravity and angular momentum resume.
-  const t=clamp((p-.22)/.65), slowPhase=t+.80*Math.sin(2*Math.PI*t)/(2*Math.PI);
-  const launch=smooth(t/.13),release=smooth((t-.78)/.22),end=window.NHCoinJourney?.reflectionDestination?.();
-  const lateral=Math.sin(Math.PI*slowPhase)*Math.min(W*.115,H*.19);
-  const flightX=W*.5+dir*lateral*(.88+.12*Math.cos(slowPhase*Math.PI*2));
-  const flightY=H*.47+dir*H*(.21*slowPhase*slowPhase-.10*Math.sin(Math.PI*slowPhase));
-  const x=mix(mix(origin.x,W*.5,focus),flightX,launch),y=mix(mix(origin.y,H*.47,focus),flightY,launch);
-  const px=mix(x,end?.x??W*.5,release),py=mix(y,end?.y??H*.65,release);
-  const radius=mix(Math.max(8,origin.r),Math.min(W,H)*.155,focus)*(1-.20*slowPhase);
-  const r=mix(radius,Math.max(8,end?.r??radius),release);
-  const revolutions=slowPhase*Math.PI*4,tip=launch*(1-release);
-  const yaw=mix(origin.yaw||0,0,focus)+revolutions+Math.sin(slowPhase*Math.PI*3)*.42*tip;
-  const spin=mix(origin.spin||0,-dir*.32,focus)+dir*(slowPhase*Math.PI*2.6+.24*Math.sin(slowPhase*Math.PI*2))*tip;
-  const alignedYaw=yaw+Math.atan2(Math.sin((end?.yaw||0)-yaw),Math.cos((end?.yaw||0)-yaw))*release;
-  const alignedSpin=spin+Math.atan2(Math.sin((end?.spin||0)-spin),Math.cos((end?.spin||0)-spin))*release;
-  const pitch=dir*(.38*Math.sin(slowPhase*Math.PI*3+.25)-.24)*tip;
-  const pose={x:px,y:py,r,yaw:alignedYaw,spin:alignedSpin,reveal:0,z:1,warp:0};
-  paintReflectionCoin(pose);coinSurface().style.transform='translate3d('+px+'px,'+py+'px,0) translate(-50%,-50%) perspective(850px) rotateX('+pitch+'rad) scale('+(r*2.72/384)+')';coinSurface().style.opacity=String(1-smooth((p-.965)/.035));
+  outgoing.style.transform='translate3d('+(-cx)+'px,'+(-dir*cam)+'px,0) scale('+zoom+')';incoming.style.transform='translate3d('+(-cx)+'px,'+(dir*(span-cam))+'px,0)';
+  const x=mix(q.x,end?.x??W*.5,land)-cx,y=mix(q.y,dir*span+(end?.y??H*.65),land)-dir*cam;
+  const r=mix(Math.max(8,origin.r)*(1+.13*Math.sin(Math.PI*p)),Math.max(8,end?.r??origin.r),land);
+  const angle=(a,b)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*land;
+  const pose={x,y,r,yaw:angle(q.yaw,end?.yaw||0),spin:angle(q.spin,end?.spin||0),reveal:0,z:1,warp:0};
+  paintReflectionCoin(pose);coinSurface().style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) perspective(850px) rotateX('+(Math.sin(q.pitch)*.65*(1-land))+'rad) scale('+(r*2.72/384)+')';coinSurface().style.opacity=String(1-smooth((p-.985)/.015));
   if(p>=1){shaft.style.opacity='0';handoff();return}raf=requestAnimationFrame(frame)
  }catch(e){fail(e)}}
  raf=requestAnimationFrame(frame);return true
