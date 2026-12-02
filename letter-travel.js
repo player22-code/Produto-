@@ -319,20 +319,28 @@ function goDrop(a,from,to){
     q.yaw+=q.wy*dt;q.spin+=q.wz*dt;q.pitch+=q.wx*dt;q.wy*=Math.exp(-.32*dt);q.wz*=Math.exp(-.38*dt);q.wx*=Math.exp(-.65*dt);
     const targetY=span+(end?.y??H*.65);if(dir*(q.y-(dir*span+(end?.y??H*.65)))>=0||p>.86){arrival={x:q.x,y:q.y,yaw:q.yaw,spin:q.spin,pitch:q.pitch,at:clock};}
    }
-   const desired=clamp(dir*(q.y-H*.51)+dir*q.vy*.075,0,span),desiredX=(q.x-W*.52)*.54;
-   q.cvy+=(desired-q.cam)*15*dt-q.cvy*6.4*dt;q.cam=clamp(q.cam+q.cvy*dt,0,span);
-   q.cvx+=(desiredX-q.cx)*12*dt-q.cvx*5.4*dt;q.cx+=q.cvx*dt;
+   const desired=clamp(dir*(q.y-H*.48)+dir*q.vy*.14,0,span),desiredX=(q.x-W*.52)*.78;
+   q.cvy+=(desired-q.cam)*34*dt-q.cvy*10*dt;q.cam=clamp(q.cam+q.cvy*dt,0,span);
+   q.cvx+=(desiredX-q.cx)*21*dt-q.cvx*8*dt;q.cx+=q.cvx*dt;
    acc-=dt;
   }
   const land=arrival?smooth(clamp((clock-arrival.at)/Math.max(240,6800-arrival.at))):0;
-  const cam=mix(q.cam,span,land),cx=mix(q.cx,0,land),zoom=1-.12*Math.sin(Math.PI*clamp(p/.9))*(1-land);
+  const zoom=1-.12*Math.sin(Math.PI*clamp(p/.9))*(1-land);
+  const r=mix(Math.max(8,origin.r)*(1-.26*Math.sin(Math.PI*p)),Math.max(8,end?.r??origin.r),land);
+  const worldX=mix(q.x,end?.x??W*.5,land),worldY=mix(q.y,dir*span+(end?.y??H*.65),land);
+  // Keep the full projected coin in frame by constraining the CAMERA, never teleporting the coin.
+  // Predictive damping handles ordinary pursuit; these soft framing bounds catch high-speed lag.
+  const margin=Math.min(Math.min(W,H)*.43,Math.max(18,r*1.38+12));
+  const naturalY=dir*mix(q.cam,span,land),naturalX=mix(q.cx,0,land);
+  const safe=(v,lo,hi,soft)=>{const target=clamp(v,lo,hi);if(target!==v)return target;const width=Math.min(soft,(hi-lo)*.4);if(width<=0)return v;const l=v-lo,h=hi-v;if(l<width)return v+(width-l)*(width-l)/(2*width);if(h<width)return v-(width-h)*(width-h)/(2*width);return v};
+  const cameraY=safe(naturalY,worldY-(H-margin),worldY-margin,H*.09);
+  const cx=safe(naturalX,worldX-(W-margin),worldX-margin,W*.07),cam=dir*cameraY;
   if(!switched&&cam<H*.78&&now-live>50){sourceScene.refresh();live=now}
   if(!switched&&(cam>=H*.78||p>.63)){switched=true;a[to].classList.add('nh-portal-ready','visible');scrollInstant(destination(a[to]));api()?.portalScene?.(groups[to]??11,Number(document.getElementById('qty')?.value||0));api()?.pause(false);targetScene=captureScene(incoming,true);targetScene.bg.style.display='block';aperture.style.background='transparent';incoming.append(cloneSlide(a[to],a[to].getBoundingClientRect().top));const h=cloneHeader();if(h)incoming.append(h)}
   if(switched&&now-live>50){targetScene?.refresh();live=now}
   backstage(cam,cx,q.cvy);
   outgoing.style.transform='translate3d('+(-cx)+'px,'+(-dir*cam)+'px,0) scale('+zoom+')';incoming.style.transform='translate3d('+(-cx)+'px,'+(dir*(span-cam))+'px,0)';
-  const x=mix(q.x,end?.x??W*.5,land)-cx,y=mix(q.y,dir*span+(end?.y??H*.65),land)-dir*cam;
-  const r=mix(Math.max(8,origin.r)*(1-.26*Math.sin(Math.PI*p)),Math.max(8,end?.r??origin.r),land);
+  const x=worldX-cx,y=worldY-cameraY;
   const angle=(a,b)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*land;
   const pose={x,y,r,yaw:angle(q.yaw,end?.yaw||0),spin:angle(q.spin,end?.spin||0),reveal:0,z:1,warp:0};
   paintReflectionCoin(pose);coinSurface().style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) perspective(850px) rotateX('+(Math.sin(q.pitch)*.65*(1-land))+'rad) scale('+(r*2.72/384)+')';coinSurface().style.opacity=String(1-smooth((p-.985)/.015));
