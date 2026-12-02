@@ -123,12 +123,12 @@ function letterCameraPose(p,geo,W,H){
  const t=S(p),move=S(p/.80);
  const hw=Math.max(3,geo.right-geo.left),hh=Math.max(3,geo.bottom-geo.top);
  const depth=clamp(geo.depth||.24,.12,.4);
- const initial=Math.min(hw/W,hh/H)*.76/(1+depth);
- const finalScale=Math.max(1/initial,geo.maxScale||1);
+ const fit=Math.min(hw/W,hh/H)*.76/(1+depth);
+ const finalScale=Math.max(1/fit,geo.maxScale||1),initial=1/finalScale;
  const rearScale=Math.exp(Math.log(finalScale)*t);
  // A fixed gap between the near rim and the far rim creates differential parallax.
  const gap=depth*(1-S((p-.68)/.26));
- const frontScale=rearScale*(1+gap)/(1+depth)+gap*rearScale;
+ const frontScale=rearScale*(1+gap)/(1+depth);
  const cx=mix(geo.px,W*.5,move),cy=mix(geo.py,H*.5,move);
  const offX=(W*.5-geo.px)*.11*(1-move),offY=(H*.5-geo.py)*.11*(1-move);
  const rearX=cx+offX*gap,rearY=cy+offY*gap;
