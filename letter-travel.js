@@ -7,13 +7,13 @@ const coinVisual=document.createElement('canvas');coinVisual.width=coinVisual.he
 
 function reflectionPose(p,a,W,H){
  const S=x=>{x=clamp(x);return clamp(x*x*x*(x*(x*6-15)+10))};
- const travel=S(p/.37),turn=S(p/.47),zoom=S((p-.20)/.77);
+ const travel=S(p/.57),turn=S(p/.62),zoom=S((p-.38)/.59);
  const initial=Math.max(8,a.r),focus=Math.max(initial,Math.min(W,H)*.19),final=Math.max(focus,Math.hypot(W,H)*1.08);
  const r=Math.exp(mix(Math.log(mix(initial,focus,travel)),Math.log(final),zoom));
  const x=mix(a.x,W*.5,travel),y=mix(a.y,H*.5,travel)-Math.sin(Math.PI*travel)*Math.min(23,H*.025);
  const yaw=mix(a.yaw||0,0,turn)+Math.sin(Math.PI*turn)*.48,spin=mix(a.spin||0,0,turn)+Math.sin(Math.PI*turn)*.07;
- const reveal=S((p-.17)/.69),open=r*.98,aspect=Math.max(.16,Math.abs(Math.cos(yaw)));
- const z=Math.max(.025,Math.min(1,2*r/Math.min(W,H))),warp=1-S((p-.38)/.49),handoff=S((p-.87)/.115);
+ const reveal=S((p-.48)/.40),open=r*.98,aspect=Math.max(.16,Math.abs(Math.cos(yaw)));
+ const z=Math.max(.025,Math.min(1,2*r/Math.min(W,H))),warp=1-S((p-.55)/.32),handoff=S((p-.87)/.115);
  return {x,y,r,yaw,spin,reveal,open,aspect,z,warp,handoff,alpha:1,done:p>=.985};
 }
 
@@ -176,9 +176,9 @@ function go(j){
 // Build a single inexpensive reflection texture from the actual destination:
 // use its live 3D snapshot, computed colors, and rendered text positions.
 // No extra GLB scene, no per-frame DOM rasterization, no external screenshot dependency.
-function buildReflectionTexture(el,scene,W,H){
- const canvas=document.createElement('canvas'),k=window.NHQuality.ratio(W,H,1,2);canvas.width=Math.max(1,Math.round(W*k));canvas.height=Math.max(1,Math.round(H*k));
- const ctx=canvas.getContext('2d',{alpha:false});ctx.scale(canvas.width/W,canvas.height/H);
+function buildReflectionTexture(el,scene,W,H,quality=1,reuse=null){
+ const canvas=reuse||document.createElement('canvas'),k=Math.min(quality===1?Infinity:1,window.NHQuality.ratio(W,H,quality,quality===1?2:1));const w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ const ctx=canvas.getContext('2d',{alpha:false});ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  const bg=ctx.createRadialGradient(W*.73,H*.42,0,W*.73,H*.42,Math.max(W,H)*.8),css=scene?.bg?.style.background||'';
  const colors=css.match(/#[\da-fA-F]{3,8}\b|rgba?\([^)]*\)/g)||[];bg.addColorStop(0,colors[0]||'#44205e');bg.addColorStop(1,colors[colors.length-1]||'#10091b');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
  const snapshot=scene?.snapshot;if(snapshot){const st=snapshot.style;try{ctx.drawImage(snapshot,parseFloat(st.left)||0,parseFloat(st.top)||0,parseFloat(st.width)||W,parseFloat(st.height)||H)}catch{}}
@@ -208,7 +208,7 @@ function paintReflectionCoin(q){
  coinCtx.save();coinCtx.scale(coinVisual.width/384,coinVisual.height/384);coinCtx.translate(192,192);coinCtx.rotate(q.spin);coinCtx.scale(Math.max(.15,Math.abs(Math.cos(q.yaw))),1);const g=coinCtx.createLinearGradient(-150,-150,150,150);g.addColorStop(0,'#fff0af');g.addColorStop(.25,'#b57a21');g.addColorStop(.5,'#ffe199');g.addColorStop(.8,'#91601d');g.addColorStop(1,'#efcc74');coinCtx.fillStyle=g;coinCtx.beginPath();coinCtx.arc(0,0,156,0,2*Math.PI);coinCtx.fill();coinCtx.strokeStyle='#ffdf92';coinCtx.lineWidth=4;coinCtx.beginPath();coinCtx.arc(0,0,133,0,2*Math.PI);coinCtx.stroke();coinCtx.restore()
 }
 function goCoin(a,from,to){
- const W=innerWidth,H=innerHeight,api=()=>{try{return document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema}catch{return null}},group=[5,6,0,1,2,7,8,4,3,9,10,11];let start=0,scene=null,frozen=false,last=0,shaderReady=false,animTime=0,lastFrame=0;
+ const W=innerWidth,H=innerHeight,api=()=>{try{return document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema}catch{return null}},group=[5,6,0,1,2,7,8,4,3,9,10,11];let start=0,scene=null,sourceScene=null,switched=false,textureReady=false,last=0,lastLive=0,lastTexture=0,shaderReady=false,animTime=0,lastFrame=0,texture=null;
  busy=true;activeDestination=a[to];document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();watchdog=setTimeout(()=>{if(busy){try{scrollInstant(destination(a[to]))}finally{finish()}}},8000);
  let origin;
  function fail(e){console.warn('Reflexo recuperado',e);try{scrollInstant(destination(a[to]))}finally{finish()}}
@@ -216,20 +216,31 @@ function goCoin(a,from,to){
   // Use the journey's actual current pose rather than spawning a second coin.
   origin=window.NHCoinJourney?.beginReflection?.(from,to)||{x:W*.77,y:H*.64,r:Math.min(W,H)*.065,yaw:0,spin:0};
   outgoing.replaceChildren();incoming.replaceChildren();outgoing.style.width=W+'px';outgoing.style.height=H+'px';outgoing.style.transformOrigin='50% 50%';outgoing.style.transform='none';outgoing.style.opacity='1';
-  captureScene(outgoing);outgoing.append(cloneSlide(a[from],a[from].getBoundingClientRect().top));const head=cloneHeader();if(head)outgoing.append(head);
+  sourceScene=captureScene(outgoing);outgoing.append(cloneSlide(a[from],a[from].getBoundingClientRect().top));const head=cloneHeader();if(head)outgoing.append(head);
   overlay.hidden=false;motion.classList.add('coin-reflection');coinVisual.hidden=false;aperture.style.zIndex='3';aperture.style.opacity='0';aperture.style.clipPath='circle(0px at 50% 50%)';
-  a[to].classList.add('nh-portal-ready','visible');scrollInstant(destination(a[to]));api()?.portalScene?.(group[to]??11,Number(document.getElementById('qty')?.value||0));const destHeight=Math.max(H,headerH()+a[to].getBoundingClientRect().height);
-  incoming.style.width=W+'px';incoming.style.height=destHeight+'px';incoming.style.transformOrigin='0 0';scene=captureScene(incoming,true);incoming.append(cloneSlide(a[to],a[to].getBoundingClientRect().top));const destHead=cloneHeader();if(destHead)incoming.append(destHead);
+  api()?.pause(false);
   // Draw the first pose immediately; never show an unpositioned canvas.
   const first=reflectionPose(0,origin,W,H);paintReflectionCoin(first);coinSurface().style.transform='translate3d('+first.x+'px,'+first.y+'px,0) translate(-50%,-50%) scale('+(first.r*2.72/384)+')';coinSurface().style.opacity='1';
  }catch(e){fail(e);return true}
  function frame(now){
-  if(!busy)return;try{if(!allowed()){finish();return}if(!start){start=lastFrame=now}animTime+=Math.min(42,Math.max(0,now-lastFrame));lastFrame=now;const p=clamp(animTime/2850),q=reflectionPose(p,origin,W,H);if(!frozen&&p>.10){scene?.refresh();api()?.pause(true);frozen=true;try{const texture=buildReflectionTexture(a[to],scene,W,H);shaderReady=!!window.NHGoldCoin?.beginReflection?.(texture,W,H);reflectionKey='';lastFrame=performance.now()}catch(e){console.warn('Prévia do reflexo indisponível',e)}}
+  if(!busy)return;try{if(!allowed()){finish();return}if(!start){start=lastFrame=now}animTime+=Math.min(42,Math.max(0,now-lastFrame));lastFrame=now;const p=clamp(animTime/3400),q=reflectionPose(p,origin,W,H);
+   // Keep the original scene running while the coin approaches. Only switch
+   // the shared renderer once the coin has nearly reached the middle.
+   if(!switched&&now-lastLive>45){sourceScene?.refresh();lastLive=now}
+   if(!switched&&p>=.46){
+    switched=true;a[to].classList.add('nh-portal-ready','visible');scrollInstant(destination(a[to]));api()?.portalScene?.(group[to]??11,Number(document.getElementById('qty')?.value||0));api()?.pause(false);
+    const destHeight=Math.max(H,headerH()+a[to].getBoundingClientRect().height);
+    incoming.style.width=W+'px';incoming.style.height=destHeight+'px';incoming.style.transformOrigin='0 0';scene=captureScene(incoming,true);incoming.append(cloneSlide(a[to],a[to].getBoundingClientRect().top));const destHead=cloneHeader();if(destHead)incoming.append(destHead);
+   }
+   if(switched&&now-lastLive>45){scene?.refresh();lastLive=now}
+   if(switched&&!textureReady&&p>.51){textureReady=true;try{texture=buildReflectionTexture(a[to],scene,W,H,.65);shaderReady=!!window.NHGoldCoin?.beginReflection?.(texture,W,H);reflectionKey='';lastTexture=now}catch(e){console.warn('Prévia do reflexo indisponível',e)}}
+   if(shaderReady&&p<.97&&now-lastTexture>120){try{texture=buildReflectionTexture(a[to],scene,W,H,.65,texture);window.NHGoldCoin?.updateReflection?.(texture);lastTexture=now}catch{}}
+
    if(now-last>=1000/60-2||!last){paintReflectionCoin(q);last=now}
    coinSurface().style.transform='translate3d('+q.x.toFixed(2)+'px,'+q.y.toFixed(2)+'px,0) translate(-50%,-50%) scale('+(q.r*2.72/384).toFixed(5)+')';coinSurface().style.opacity=String(q.alpha);
-   const dark=ease((p-.12)/.36);outgoing.style.opacity=String(1-.72*dark);outgoing.style.transform='scale('+(1+.045*dark)+')';
+   const dark=ease((p-.30)/.36);outgoing.style.opacity=String(1-.72*dark);outgoing.style.transform='scale('+(1+.045*dark)+')';
    const rx=q.open*q.aspect,ry=q.open;
-   if(shaderReady){
+   if(!switched){aperture.style.opacity='0'}else if(shaderReady){
     aperture.style.clipPath='none';aperture.style.maskImage='none';aperture.style.opacity=String(q.handoff);
    }else{
     aperture.style.clipPath='none';aperture.style.maskImage=q.done?'none':'radial-gradient(ellipse '+rx.toFixed(2)+'px '+ry.toFixed(2)+'px at '+q.x.toFixed(2)+'px '+q.y.toFixed(2)+'px, #000 0%, #000 72%, transparent 100%)';aperture.style.opacity=String(q.reveal);
