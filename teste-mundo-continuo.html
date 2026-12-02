@@ -247,7 +247,7 @@ body.nh-cinema-zoom #nh-cinema-hit{display:none!important}
 @media(prefers-reduced-motion:reduce){#nh-cinema-frame{transition:none}}
 </style>
 <script id="nh-cinematic-integration">
-(()=>{const f=document.createElement('iframe');f.id='nh-cinema-frame';f.title='Cenário 3D cinematográfico interativo';f.src='mundo-continuo.html?v=1';f.tabIndex=-1;const hit=document.createElement('button');hit.id='nh-cinema-hit';hit.type='button';hit.setAttribute('aria-label','Ampliar celular 3D e visualizar código');document.body.prepend(f);document.body.append(hit);
+(()=>{const f=document.createElement('iframe');f.id='nh-cinema-frame';f.title='Cenário 3D cinematográfico interativo';f.src='mundo-continuo.html?v=2';f.tabIndex=-1;const hit=document.createElement('button');hit.id='nh-cinema-hit';hit.type='button';hit.setAttribute('aria-label','Ampliar celular 3D e visualizar código');document.body.prepend(f);document.body.append(hit);
 const groups=[5,6,0,1,2,7,8,4,3,9,10,11];let ready=false,raf=0,last=0,previousFocus=null,layoutDirty=true,metrics=[],lastScene=-1,lastQty=-1,lastHit='';
 const api=()=>{try{return f.contentWindow?.nhCinema}catch{return null}};
 function sourceSlides(){return [...document.querySelectorAll('#allSlides .scroll-slide')]}function measure(){metrics=sourceSlides().map(el=>{const r=el.getBoundingClientRect();return{top:r.top+scrollY,bottom:r.bottom+scrollY}});layoutDirty=false}const invalidate=()=>{layoutDirty=true};addEventListener('resize',invalidate,{passive:true});document.fonts?.ready.then(invalidate);if(window.ResizeObserver){const ro=new ResizeObserver(invalidate);const root=document.getElementById('allSlides');if(root)ro.observe(root);sourceSlides().forEach(el=>ro.observe(el));}
