@@ -1,0 +1,27 @@
+
+:root{--lab-ink:#f2f4f8;--lab-muted:#b5bed0;--lab-line:#a8b9db30;--lab-accent:#b7d8ff;--lab-gold:#f4c985}
+body.nh-cinematic>header{background:#0b1020e8!important;border-bottom:1px solid #b1c7ef22!important}
+body.nh-cinematic #allSlides .scroll-slide:nth-child(n)>h2{font-weight:790;letter-spacing:-.055em;line-height:1.04;text-transform:none;text-wrap:balance;text-shadow:1px 1px #9ba8b8,2px 2px #79879a,3px 3px #596578,0 8px 24px #0007!important;color:var(--lab-ink)!important;-webkit-text-fill-color:var(--lab-ink)!important}
+body.nh-cinematic #allSlides .scroll-slide:nth-child(n)>h2::before{background:radial-gradient(ellipse at 40% 46%,#7c9dd42a,transparent 70%);inset:-35% -7%;opacity:.85}
+body.nh-cinematic #allSlides .scroll-slide>.eyebrow{color:var(--lab-accent)!important;font-size:11px;letter-spacing:.19em;display:flex;align-items:center;gap:12px}
+body.nh-cinematic #allSlides .scroll-slide>.eyebrow::before{content:"";width:22px;height:1px;background:currentColor;flex:none}
+body.nh-cinematic #allSlides .scroll-slide>.content{font-size:clamp(14px,1.2vw,18px);line-height:1.63;color:#e1e6f0!important}
+body.nh-cinematic #allSlides .scroll-slide .tile,body.nh-cinematic #allSlides .scroll-slide .formula,body.nh-cinematic #allSlides .scroll-slide table,body.nh-cinematic #slide-8 .financeDeck{border-color:var(--lab-line)!important;background:linear-gradient(140deg,#202941ce,#101827c9)!important;box-shadow:0 12px 30px #0003;border-radius:14px}
+body.nh-cinematic #allSlides .scroll-slide button:not(.correct):not(.wrong){border:1px solid #a5bce048!important;background:#202d43cf!important;transition:background .2s,box-shadow .2s,transform .22s}
+body.nh-cinematic #allSlides .scroll-slide button:not(.correct):not(.wrong):hover{background:#354961!important;box-shadow:0 0 18px #a5cdff25}
+#nhLabToolbar{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 68px);z-index:1100;display:flex;gap:5px;align-items:center;background:#0a1020d9;border:1px solid #a9c6ff35;border-radius:30px;padding:5px;box-shadow:0 4px 18px #0003;font:11px system-ui}
+#nhLabToolbar button,#nhLabToolbar a{font:600 11px system-ui;background:#233148;color:#e5edff;border:1px solid #a9c6ff25;border-radius:20px;padding:7px 10px;text-decoration:none;white-space:nowrap}
+#nhLabToolbar button[aria-pressed=true]{background:#49617f}#nhLabToolbar button:focus-visible,#nhLabToolbar a:focus-visible{outline:2px solid #b7d8ff}
+body.nh-letter-travel #nhLabToolbar,body.nh-cyber-active #nhLabToolbar,body.nh-cyber-transition #nhLabToolbar,body.finale-playing #nhLabToolbar,body.nh-cinema-zoom #nhLabToolbar{display:none}
+#nhLabCursor{position:fixed;left:0;top:0;z-index:1101;width:25px;height:25px;border:1px solid #b9d8ff88;border-radius:50%;pointer-events:none;opacity:0;transition:width .15s,height .15s,opacity .2s;mix-blend-mode:screen}
+#nhLabCursor.hot{width:38px;height:38px;border-color:#f4c985}
+#nhLabCursor.active{opacity:1}
+body.nh-cyber-active #nhLabCursor,body.nh-letter-travel #nhLabCursor,html.nh-startup-lock #nhLabCursor{visibility:hidden}
+.nhLabWord{display:inline;opacity:1}
+body.nh-cinematic .nhLabReveal .nhLabWord{display:inline-block;animation:labWordIn .55s cubic-bezier(.2,.8,.25,1) both;animation-delay:calc(var(--word-i)*65ms)}
+@keyframes labWordIn{from{opacity:.1;transform:translateY(12px)}to{opacity:1;transform:none}}
+#nhLabFinance{height:132px;position:relative;overflow:hidden;margin:8px 0 3px;border-radius:12px;background:radial-gradient(ellipse at 50% 80%,#27354d,#111828 75%);border:1px solid #a1b8dd22}
+#nhLabFinance canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
+#nhLabFinance .lab-fin-label{position:absolute;left:9px;top:6px;font:600 9px system-ui;letter-spacing:.1em;color:#c5d6ed;pointer-events:none}
+@media(max-width:760px){#nhLabToolbar{top:56px;right:5px;gap:3px}#nhLabToolbar button,#nhLabToolbar a{font-size:10px;padding:6px 7px}body.nh-cinematic #allSlides .scroll-slide:nth-child(n)>h2{font-size:clamp(28px,8vw,46px)}#nhLabFinance{height:115px}}
+@media(prefers-reduced-motion:reduce){#nhLabCursor{display:none!important}.nhLabWord{animation:none!important}}
