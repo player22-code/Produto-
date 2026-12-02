@@ -52,8 +52,8 @@ function paintOpticalBlur(p,cx,cy,W,H,now){
 function clearOpticalBlur(){motion.style.filter='none';lastStrength=0;blurSlow=0;blurLast=0;blurOff=false}
 
 const nav=document.createElement('div');nav.id='nhSlideNav';nav.hidden=true;nav.setAttribute('aria-label','Navegar entre slides');nav.innerHTML='<button type="button" aria-label="Slide anterior">‹</button><span></span><button type="button" aria-label="Próximo slide">›</button>';document.body.append(nav);
-const prev=nav.firstElementChild,next=nav.lastElementChild,counter=nav.children[1];let busy=false,raf=0,cool=0,touch=null,lastGesture=0,scrollHold=0,portalMode='auto';const modes={auto:'Automática',letter:'Letra original',coin:'Reflexo da moeda'};const chooser=document.createElement('select');chooser.className='nhPortalSelect';chooser.setAttribute('aria-label','Escolher transição');for(const [k,n] of Object.entries(modes))chooser.add(new Option(n,k));try{const saved=localStorage.getItem('nh-portal-mode-v31');if(modes[saved])portalMode=saved}catch{}chooser.value=portalMode;chooser.onchange=()=>{portalMode=chooser.value;try{localStorage.setItem('nh-portal-mode-v31',portalMode)}catch{}};nav.append(chooser);
-function transitionMode(from,to){if(portalMode!=='auto')return portalMode;const edge=Math.min(from,to);return [1,3,5,6,7,9].includes(edge)?'coin':'letter'}
+const prev=nav.firstElementChild,next=nav.lastElementChild,counter=nav.children[1];let busy=false,raf=0,cool=0,touch=null,lastGesture=0,scrollHold=0,portalMode='auto';const modes={auto:'Automática',letter:'Letra original',coin:'Reflexo da moeda',editorial:'Cinemática editorial'};const chooser=document.createElement('select');chooser.className='nhPortalSelect';chooser.setAttribute('aria-label','Escolher transição');for(const [k,n] of Object.entries(modes))chooser.add(new Option(n,k));try{const saved=localStorage.getItem('nh-portal-mode-v31');if(modes[saved])portalMode=saved}catch{}chooser.value=portalMode;chooser.onchange=()=>{portalMode=chooser.value;try{localStorage.setItem('nh-portal-mode-v31',portalMode)}catch{}};nav.append(chooser);
+function transitionMode(from,to){if(portalMode!=='auto')return portalMode;const edge=Math.min(from,to);return [1,3,5,6,7,9].includes(edge)?'coin':'editorial'}
 const palettes=[['#ffb4e7','#bf8aff'],['#b7dcff','#bda3ff'],['#f3a9dc','#c39dff'],['#57dfff','#b580ff'],['#ffd577','#d78c54'],['#ffe1a8','#a572e9'],['#ffd080','#ff9cc3'],['#b8a4ff','#ffd075'],['#eec277','#91e9ff'],['#ff87c7','#c1a3ff'],['#a5f6de','#b4a0ff'],['#ffadcf','#e4d3ff']];
 function headerH(){return document.querySelector('body>header')?.getBoundingClientRect().height||0}
 function current(){const a=list(),y=headerH()+(innerHeight-headerH())*.48;let best=-1,dist=Infinity;for(let j=0;j<a.length;j++){const r=a[j].getBoundingClientRect();if(r.top<=y&&r.bottom>y)return j;const d=Math.min(Math.abs(r.top-y),Math.abs(r.bottom-y));if(d<dist){dist=d;best=j}}return best}
@@ -115,12 +115,12 @@ function captureScene(world,live=false){
  let extrasKey='';function syncExtras(){const key=['phoneFace','nhBalanceLabel'].map(id=>{const a=d?.getElementById(id);return a?String(a.classList.contains('live'))+String(a.classList.contains('shown')):''}).join('|');if(key===extrasKey)return;extrasKey=key;extras.replaceChildren();for(const id of ['phoneFace','nhBalanceLabel']){const a=d?.getElementById(id);if(!a||getComputedStyle(a).visibility==='hidden'||Number(getComputedStyle(a).opacity)<.1||(!a.classList.contains('live')&&!a.classList.contains('shown')))continue;const c=copyTree(a),css=getComputedStyle(a);important(c,{position:'absolute',left:css.left,top:css.top,right:css.right,bottom:css.bottom,'z-index':'1','pointer-events':'none'});extras.append(c)}}
  syncExtras();return {snapshot,bg,extras,refresh(){const source=sourceCanvas();if(snapshot&&source){try{const c=snapshot.getContext('2d');c.clearRect(0,0,snapshot.width,snapshot.height);c.drawImage(source,0,0,snapshot.width,snapshot.height)}catch{}}syncExtras()}}
 }
-function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);detachLiveCoin();window.NHGoldCoin?.endReflection?.();coinVisual.hidden=true;coinVisual.style.transform='';coinVisual.style.opacity='';reflectionKey='';motion.classList.remove('coin-reflection');aperture.style.zIndex='';try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.maskImage='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
+function finish(){clearTimeout(watchdog);watchdog=0;cancelAnimationFrame(raf);detachLiveCoin();window.NHGoldCoin?.endReflection?.();coinVisual.hidden=true;coinVisual.style.transform='';coinVisual.style.opacity='';reflectionKey='';motion.classList.remove('coin-reflection');aperture.style.zIndex='';try{document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema?.pause(false)}catch{}window.NHCoinJourney?.end(activeDestination?list().indexOf(activeDestination):undefined);clearOpticalBlur();busy=false;overlay.hidden=true;outgoing.replaceChildren();incoming.replaceChildren();aperture.style.clipPath='';aperture.style.maskImage='';aperture.style.opacity='1';aperture.style.background='';motion.style.background='';outgoing.style.transform='';outgoing.style.opacity='1';incoming.style.transform='';outgoing.style.filter='';incoming.style.filter='';activeDestination=null;document.body.classList.remove('nh-letter-travel');document.documentElement.classList.remove('nh-letter-lock');cool=performance.now()+450;syncNav()}
 function go(j){
  const a=list(),from=current(),to=clamp(Math.round(Number(j)),0,a.length-1);if(busy||!allowed()||from<0||from===to||!a[to])return false;
  if(reduce.matches){scrollInstant(destination(a[to]));syncNav();return true}
  const title=a[from].querySelector('h2');if(!title){scrollInstant(destination(a[to]));return true}
- const mode=transitionMode(from,to);if(mode==='coin')return goCoin(a,from,to);
+ const mode=transitionMode(from,to);if(mode==='coin')return goCoin(a,from,to);if(mode==='editorial')return goEditorial(a,from,to);
  busy=true;watchdog=setTimeout(()=>{if(busy){try{if(activeDestination)scrollInstant(destination(activeDestination))}finally{finish()}}},7000);document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();
  const origin=scrollY,rect=title.getBoundingClientRect(),center=headerH()+(innerHeight-headerH())*.35,align=Math.max(0,origin+rect.top+rect.height*.5-center),pre=Math.abs(align-origin)>25?280:0,begin=performance.now(),duration=1750,W=innerWidth,H=innerHeight;let geo=null,ready=false,scene=null,sceneLast=0,animationStart=0,settled=false,animTime=0,lastFrame=0;activeDestination=a[to];
  function prepare(){
@@ -225,6 +225,41 @@ function goCoin(a,from,to){
    if(p>=1){finish();return}raf=requestAnimationFrame(frame)
   }catch(e){fail(e)}
  }
+ raf=requestAnimationFrame(frame);return true
+}
+function editorialPose(p,dir){
+ const S=x=>{x=clamp(x);return clamp(x*x*x*(x*(x*6-15)+10))};
+ const t=S(p), reveal=S((p-.12)/.73), settle=S((p-.52)/.48);
+ return {t,reveal,settle,oldX:-dir*18*t,newX:dir*12*(1-settle),oldScale:1+.09*t,newScale:1.07-.07*settle,blur:5*Math.sin(Math.PI*t)};
+}
+function goEditorial(a,from,to){
+ const W=innerWidth,H=innerHeight,dir=to>from?1:-1,api=()=>document.getElementById('nh-cinema-frame')?.contentWindow?.nhCinema;
+ const group=[5,6,0,1,2,7,8,4,3,9,10,11];let start=0,scene,settled=false;
+ busy=true;activeDestination=a[to];document.body.classList.add('nh-letter-travel');document.documentElement.classList.add('nh-letter-lock');syncNav();
+ watchdog=setTimeout(()=>{if(busy){scrollInstant(destination(a[to]));finish()}},6500);
+ try{
+ outgoing.replaceChildren();incoming.replaceChildren();
+ for(const node of [outgoing,incoming]){node.style.width=W+'px';node.style.height=H+'px';node.style.transformOrigin='50% 50%'}
+ captureScene(outgoing);outgoing.append(cloneSlide(a[from],a[from].getBoundingClientRect().top));const head=cloneHeader();if(head)outgoing.append(head);
+ overlay.hidden=false;aperture.style.opacity='1';aperture.style.clipPath=dir>0?'inset(0 0 0 100%)':'inset(0 100% 0 0)';
+ scrollInstant(destination(a[to]));api()?.portalScene?.(group[to]??11,Number(document.getElementById('qty')?.value||0));
+ scene=captureScene(incoming,true);incoming.append(cloneSlide(a[to],a[to].getBoundingClientRect().top));const nextHead=cloneHeader();if(nextHead)incoming.append(nextHead);
+ window.NHCoinJourney?.begin(from,to);
+ }catch(e){console.warn('Editorial setup',e);scrollInstant(destination(a[to]));finish();return true}
+ function frame(now){try{
+ if(!busy)return;if(!allowed()){finish();return}
+ if(!start)start=now;
+ const p=clamp((now-start)/1450),q=editorialPose(p,dir);
+ if(!settled&&p>.09){scene?.refresh();api()?.pause(true);settled=true}
+ outgoing.style.transform='translate3d('+q.oldX+'%,0,0) scale('+q.oldScale+')';
+ incoming.style.transform='translate3d('+q.newX+'%,0,0) scale('+q.newScale+')';
+ outgoing.style.opacity=String(1-.22*q.t);
+ aperture.style.clipPath=dir>0?'inset(0 0 0 '+(100*(1-q.reveal))+'%)':'inset(0 '+(100*(1-q.reveal))+'% 0 0)';
+ if(W*H<2200000){outgoing.style.filter='blur('+q.blur.toFixed(2)+'px)';incoming.style.filter='blur('+(q.blur*.5).toFixed(2)+'px)'}
+ const h=incoming.querySelector('h2');if(h){h.style.setProperty('transform','translate3d('+dir*40*(1-q.settle)+'px,0,0)','important');h.style.setProperty('opacity',String(ease((p-.26)/.53)),'important')}
+ window.NHCoinJourney?.travel(p,W*.5,H*.5,Math.min(W,H)*q.reveal);
+ if(p>=1){finish();return}raf=requestAnimationFrame(frame)
+ }catch(e){console.warn('Editorial frame',e);scrollInstant(destination(a[to]));finish()}}
  raf=requestAnimationFrame(frame);return true
 }
 function step(dir){return go(current()+Math.sign(dir))}
