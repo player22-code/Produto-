@@ -81,6 +81,7 @@ function frame(now){requestAnimationFrame(frame);if(prevNow)frameMs=frameMs*.90+
 window.NHCoinJourney={
  begin(from,to){const b=bounds(),a=pose||sample(from,5,b,qty()).main,end=sample(to,0,b,qty()).main;const fromPose={...a,r:Math.max(a.r,home(b).r*.35),alpha:1};portal={from,to,a:fromPose,b:end,state:fromPose};canvas.classList.add('coin-crossing');caption.hidden=true},
  beginReflection(from,to){const b=bounds(),a=pose||sample(from,5,b,qty()).main;const origin={...a,r:Math.max(a.r,home(b).r*.35),alpha:1};portal={from,to,mode:'reflection',a:origin,b:sample(to,0,b,qty()).main,state:origin};canvas.hidden=caption.hidden=true;return origin},
+ reflectionDestination(){return portal?.b?{...portal.b}:null},
  travel(p,cx,cy,opening){if(portal)portal.state=portalPose(portal.a,portal.b,p,cx,cy,opening)},
  end(to){if(!portal)return;portal=null;setActive(typeof to==='number'?to:current(),performance.now());canvas.classList.remove('coin-crossing')},
  replay(){started=performance.now();if(active===8)sceneApi()?.nhCinema?.replayBalance?.()}
