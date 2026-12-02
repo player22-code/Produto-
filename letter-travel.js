@@ -298,8 +298,25 @@ function goDrop(a,from,to){
   if(switched&&now-live>50){targetScene?.refresh();live=now}
   backstage(cam);
   outgoing.style.transform='translate3d(0,'+(-dir*cam)+'px,0) scale('+zoom+')';incoming.style.transform='translate3d(0,'+(dir*(span-cam))+'px,0)';
-  const x=mix(origin.x,W*.5,focus)+Math.sin(fall*Math.PI*2)*W*.025*(1-settle),y=mix(origin.y,H*.47,focus)+dir*H*.09*Math.sin(Math.PI*fall)+dir*H*.72*settle,r=mix(Math.max(8,origin.r),Math.min(W,H)*.155,focus)*(1-.26*fall);
-  const pose={x,y,r,yaw:mix(origin.yaw||0,0,focus)+Math.sin(fall*Math.PI*4)*.9,spin:mix(origin.spin||0,0,focus)+dir*fall*Math.PI*2,reveal:0,z:1,warp:0};paintReflectionCoin(pose);coinSurface().style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) scale('+(r*2.72/384)+')';coinSurface().style.opacity=String(1-smooth((p-.91)/.09));
+  // A thrown coin follows a curved ballistic arc, then a continuous
+  // slow-motion interval before gravity and angular momentum resume.
+  const t=clamp((p-.22)/.65), slowPhase=t+.80*Math.sin(2*Math.PI*t)/(2*Math.PI);
+  const launch=smooth(t/.13),release=smooth((t-.78)/.22),end=window.NHCoinJourney?.reflectionDestination?.();
+  const lateral=Math.sin(Math.PI*slowPhase)*Math.min(W*.115,H*.19);
+  const flightX=W*.5+dir*lateral*(.88+.12*Math.cos(slowPhase*Math.PI*2));
+  const flightY=H*.47+dir*H*(.21*slowPhase*slowPhase-.10*Math.sin(Math.PI*slowPhase));
+  const x=mix(mix(origin.x,W*.5,focus),flightX,launch),y=mix(mix(origin.y,H*.47,focus),flightY,launch);
+  const px=mix(x,end?.x??W*.5,release),py=mix(y,end?.y??H*.65,release);
+  const radius=mix(Math.max(8,origin.r),Math.min(W,H)*.155,focus)*(1-.20*slowPhase);
+  const r=mix(radius,Math.max(8,end?.r??radius),release);
+  const revolutions=slowPhase*Math.PI*4,tip=launch*(1-release);
+  const yaw=mix(origin.yaw||0,0,focus)+revolutions+Math.sin(slowPhase*Math.PI*3)*.42*tip;
+  const spin=mix(origin.spin||0,-dir*.32,focus)+dir*(slowPhase*Math.PI*2.6+.24*Math.sin(slowPhase*Math.PI*2))*tip;
+  const alignedYaw=yaw+Math.atan2(Math.sin((end?.yaw||0)-yaw),Math.cos((end?.yaw||0)-yaw))*release;
+  const alignedSpin=spin+Math.atan2(Math.sin((end?.spin||0)-spin),Math.cos((end?.spin||0)-spin))*release;
+  const pitch=dir*(.38*Math.sin(slowPhase*Math.PI*3+.25)-.24)*tip;
+  const pose={x:px,y:py,r,yaw:alignedYaw,spin:alignedSpin,reveal:0,z:1,warp:0};
+  paintReflectionCoin(pose);coinSurface().style.transform='translate3d('+px+'px,'+py+'px,0) translate(-50%,-50%) perspective(850px) rotateX('+pitch+'rad) scale('+(r*2.72/384)+')';coinSurface().style.opacity=String(1-smooth((p-.965)/.035));
   if(p>=1){shaft.style.opacity='0';handoff();return}raf=requestAnimationFrame(frame)
  }catch(e){fail(e)}}
  raf=requestAnimationFrame(frame);return true
