@@ -35,17 +35,43 @@ function repairMaterial(m){if(!m||correctedMaterials.has(m))return;correctedMate
 const fogPatched=new WeakSet();function applyRadialFog(m){if(!m||fogPatched.has(m))return;fogPatched.add(m);m.fog=true;const old=m.onBeforeCompile;m.onBeforeCompile=function(shader,renderer){old?.call(this,shader,renderer);shader.vertexShader=shader.vertexShader.replace('#include <fog_pars_vertex>','#include <fog_pars_vertex>\n#ifdef USE_FOG\nvarying vec3 nhFogPos;\n#endif').replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\nnhFogPos=mvPosition.xyz;\n#endif');shader.fragmentShader=shader.fragmentShader.replace('#include <fog_pars_fragment>','#include <fog_pars_fragment>\n#ifdef USE_FOG\nvarying vec3 nhFogPos;\n#endif').replace('#include <fog_fragment>','#ifdef USE_FOG\nfloat nhDistance=length(nhFogPos);\nfloat nhFog=smoothstep(fogNear,fogFar,nhDistance);\ngl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,nhFog);\n#endif')};m.customProgramCacheKey=()=> 'bistro-radial-fog-v8';m.needsUpdate=true}
 // A tiny world-space distance field hides the real ground perimeter, including when viewed sideways or from above.
 let boundaryFog=null;
+// Extend the real street visually beyond its original cut, without adding collision geometry or changing the route.
+function streetSample(x,z){const h=hit(V(x,2.5,z),down,3.5,ground);return h&&h.point.y>-.6&&h.point.y<1.25?h:null}
+function streetUV(h,x,z){const uv=h.uv?.clone()||new THREE.Vector2(x*.22,z*.22),g=h.object.geometry,a=g.attributes.position,t=g.attributes.uv,f=h.face;if(!a||!t||!f)return uv;const m=matrixForHit(h),p=V().fromBufferAttribute(a,f.a).applyMatrix4(m),q=V().fromBufferAttribute(a,f.b).applyMatrix4(m).sub(p),v=V().fromBufferAttribute(a,f.c).applyMatrix4(m).sub(p);const det=q.x*v.z-v.x*q.z;if(Math.abs(det)<1e-7)return uv;const dx=x-h.point.x,dz=z-h.point.z,u=(dx*v.z-dz*v.x)/det,k=(q.x*dz-q.z*dx)/det;uv.x+=u*(t.getX(f.b)-t.getX(f.a))+k*(t.getX(f.c)-t.getX(f.a));uv.y+=u*(t.getY(f.b)-t.getY(f.a))+k*(t.getY(f.c)-t.getY(f.a));return uv}
+function extendSlide2Street(land,outside,w,h,minX,minZ,step){
+ const stop=stops[1];if(!stop)return 0;
+ const focus=stop.look||stop.eye,eye=stop.readEye||stop.eye,N=w*h,limit=6.5;
+ const nearest=new Int32Array(N).fill(-1),d=new Float32Array(N).fill(Infinity),samples=new Map();
+ // Only sample the nearby original street cells; use a bounded multi-source distance transform.
+ for(let z=0;z<h;z++)for(let x=0;x<w;x++){const i=z*w+x,wx=minX+x*step,wz=minZ+z*step;if(land[i]&&Math.hypot(wx-focus.x,wz-focus.z)<31){nearest[i]=i;d[i]=0}}
+ for(let z=0;z<h;z++)for(let x=0;x<w;x++){const i=z*w+x;for(const [dx,dz] of [[-1,0],[0,-1],[-1,-1],[1,-1]]){const xx=x+dx,zz=z+dz;if(xx<0||zz<0||xx>=w||zz>=h)continue;const j=zz*w+xx,c=d[j]+Math.hypot(dx,dz)*step;if(c<d[i]){d[i]=c;nearest[i]=nearest[j]}}}
+ for(let z=h-1;z>=0;z--)for(let x=w-1;x>=0;x--){const i=z*w+x;for(const [dx,dz] of [[1,0],[0,1],[1,1],[-1,1]]){const xx=x+dx,zz=z+dz;if(xx<0||zz<0||xx>=w||zz>=h)continue;const j=zz*w+xx,c=d[j]+Math.hypot(dx,dz)*step;if(c<d[i]){d[i]=c;nearest[i]=nearest[j]}}}
+ const batches=new Map(),extended=new Uint8Array(N);let tiles=0;
+ function sample(i){const n=nearest[i];if(n<0)return null;if(!samples.has(n)){const x=n%w,z=Math.floor(n/w);samples.set(n,streetSample(minX+x*step,minZ+z*step))}return samples.get(n)}
+ function fadeAt(i){return ease(clamp((d[i]-(limit-2.7))/2.7))}
+ // Triangulate only exterior cells, with a small underlap beneath the original paving.
+ for(let z=1;z<h-2;z++)for(let x=1;x<w-2;x++){const ids=[z*w+x,z*w+x+1,(z+1)*w+x,(z+1)*w+x+1];if(!ids.some(i=>outside[i]&&d[i]<=limit)||ids.some(i=>nearest[i]<0||d[i]>limit+step*1.45))continue;const wx=minX+(x+.5)*step,wz=minZ+(z+.5)*step;if(Math.min(Math.hypot(wx-focus.x,wz-focus.z),Math.hypot(wx-eye.x,wz-eye.z))>23)continue;
+ const sh=ids.map(sample);if(sh.some(h=>!h))continue;const mid=sh[0],base=Array.isArray(mid.object.material)?mid.object.material[mid.face?.materialIndex||0]:mid.object.material;if(!base)continue;
+ let batch=batches.get(base);if(!batch){batch={positions:[],uvs:[],fade:[]};batches.set(base,batch)}
+ for(const k of [0,2,1,1,2,3]){const i=ids[k],px=minX+(i%w)*step,pz=minZ+Math.floor(i/w)*step,hh=sh[k],uv=streetUV(mid,px,pz);batch.positions.push(px,hh.point.y-.045,pz);batch.uvs.push(uv.x,uv.y);batch.fade.push(fadeAt(i));}
+ for(const i of ids)if(outside[i])extended[i]=1;tiles++;
+ }
+ const group=new THREE.Group();group.name='Extensão discreta do pavimento · slide 2';
+ for(const [base,batch] of batches){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(batch.positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uvs,2));geo.setAttribute('nhOuterFade',new THREE.Float32BufferAttribute(batch.fade,1));geo.computeVertexNormals();geo.computeBoundingSphere();const mat=base.clone();mat.transparent=false;mat.alphaTest=0;mat.opacity=1;mat.depthWrite=true;mat.side=THREE.DoubleSide;applyRadialFog(mat);const old=mat.onBeforeCompile;mat.onBeforeCompile=function(shader,r){old?.call(this,shader,r);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float nhOuterFade;\nvarying float nhStreetFade;').replace('#include <project_vertex>','#include <project_vertex>\nnhStreetFade=nhOuterFade;');shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float nhStreetFade;').replace('gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,nhFog);','gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,max(nhFog,nhStreetFade));')};mat.customProgramCacheKey=()=> 'bistro-street-extension-v18';const mesh=new THREE.Mesh(geo,mat);group.add(mesh)}
+ scene.add(group);for(let i=0;i<N;i++)if(extended[i])land[i]=1;report.streetExtension={meters:limit,tiles,meshes:group.children.length};return tiles;
+}
 async function prepareBoundaryFog(){
  const bounds=new THREE.Box3();for(const o of ground){const b=meshBounds.get(o);if(b&&!b.isEmpty())bounds.union(b)}
  if(bounds.isEmpty())return;
- const size=bounds.getSize(V()),step=Math.max(1.35,Math.max(size.x,size.z)/112),minX=bounds.min.x-step*3,minZ=bounds.min.z-step*3;
- const w=Math.ceil(size.x/step)+7,h=Math.ceil(size.z/step)+7,N=w*h,land=new Uint8Array(N),outside=new Uint8Array(N),dist=new Float32Array(N);
+ const size=bounds.getSize(V()),step=Math.max(1.35,Math.max(size.x,size.z)/112),minX=bounds.min.x-10-step*2,minZ=bounds.min.z-10-step*2;
+ const w=Math.ceil((size.x+20)/step)+5,h=Math.ceil((size.z+20)/step)+5,N=w*h,land=new Uint8Array(N),outside=new Uint8Array(N),dist=new Float32Array(N);
  for(let z=0;z<h;z++){for(let x=0;x<w;x++)land[z*w+x]=surface(minX+x*step,minZ+z*step)!==null?1:0;if(z%8===0){status('Preparando neblina nos limites do cenário…',89);await tick()}}
  // Flood from outside only: enclosed courtyards, drains, and tiny holes do not become fog borders.
  const queue=new Int32Array(N);let head=0,tail=0;
  function add(x,z){if(x<0||z<0||x>=w||z>=h)return;const i=z*w+x;if(land[i]||outside[i])return;outside[i]=1;queue[tail++]=i}
  for(let x=0;x<w;x++){add(x,0);add(x,h-1)}for(let z=0;z<h;z++){add(0,z);add(w-1,z)}
  while(head<tail){const i=queue[head++],x=i%w,z=Math.floor(i/w);add(x-1,z);add(x+1,z);add(x,z-1);add(x,z+1)}
+ extendSlide2Street(land,outside,w,h,minX,minZ,step);outside.fill(0);head=tail=0;for(let x=0;x<w;x++){add(x,0);add(x,h-1)}for(let z=0;z<h;z++){add(0,z);add(w-1,z)}while(head<tail){const i=queue[head++],x=i%w,z=Math.floor(i/w);add(x-1,z);add(x+1,z);add(x,z-1);add(x,z+1)}
  for(let i=0;i<N;i++)dist[i]=outside[i]?0:1e6;
  const diag=Math.SQRT2;
  for(let z=0;z<h;z++)for(let x=0;x<w;x++){const i=z*w+x;if(x)dist[i]=Math.min(dist[i],dist[i-1]+1);if(z){dist[i]=Math.min(dist[i],dist[i-w]+1);if(x)dist[i]=Math.min(dist[i],dist[i-w-1]+diag);if(x+1<w)dist[i]=Math.min(dist[i],dist[i-w+1]+diag)}}
