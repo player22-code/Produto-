@@ -1,0 +1,98 @@
+name: Preparar cenário Bistro
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bistro-convert.yml'
+permissions:
+  contents: read
+jobs:
+  convert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Instalar Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender
+          blender --version
+      - name: Baixar arquivo original da Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bistro" output
+          gh release download 'cenário-3d-v1' --repo "$GITHUB_REPOSITORY" --pattern 'Bistro_v5_2.zip' --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Bistro_v5_2.zip" -d "$RUNNER_TEMP/bistro"
+          find "$RUNNER_TEMP/bistro" -iname '*.fbx' -print
+      - name: Converter exterior e interior em GLB
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/convert.py" <<'PY'
+          import bpy, os, pathlib, sys, json
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "bistro"
+          out = pathlib.Path.cwd() / "output"
+          files = [p for p in root.rglob("*") if p.is_file()]
+          lookup = {}
+          for p in files:
+              lookup.setdefault(p.name.lower(), p)
+          fbx = [p for p in files if p.suffix.lower() == ".fbx"]
+          report = {}
+          for section in ("exterior", "interior"):
+              candidates = [p for p in fbx if section in p.stem.lower()]
+              if not candidates:
+                  print("FBX ausente:", section)
+                  continue
+              source = max(candidates, key=lambda p: p.stat().st_size)
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              bpy.ops.import_scene.fbx(filepath=str(source), use_image_search=True)
+              missing = []
+              for im in list(bpy.data.images):
+                  if im.source != "FILE":
+                      continue
+                  if not im.packed_file:
+                      loc = pathlib.Path(bpy.path.abspath(im.filepath))
+                      if not loc.is_file():
+                          loc = lookup.get(pathlib.Path(im.filepath.replace(chr(92), "/")).name.lower())
+                          if loc:
+                              im.filepath = str(loc)
+                              try: im.reload()
+                              except Exception: pass
+                  if im.size[0] <= 0 or im.size[1] <= 0:
+                      missing.append(im.name)
+                      continue
+                  w,h = im.size
+                  if max(w,h) > 2048:
+                      f=2048/max(w,h)
+                      im.scale(max(1,round(w*f)),max(1,round(h*f)))
+                  try: im.pack()
+                  except Exception as e: print("Pack:", im.name, str(e))
+              mesh = [o for o in bpy.context.scene.objects if o.type=="MESH"]
+              if not mesh:
+                  raise RuntimeError("Nenhuma malha importada: "+section)
+              bpy.ops.export_scene.gltf(filepath=str(out / ("Bistro-"+section+"-raw.glb")), export_format="GLB", export_animations=False, export_cameras=False, export_lights=False)
+              report[section]={"source":source.name,"mesh_objects":len(mesh),"images":len(bpy.data.images),"missing_images":missing}
+          if not report:
+              raise RuntimeError("Nenhum FBX Bistro encontrado")
+          (out/"conversion-report.json").write_text(json.dumps(report, indent=2))
+          PY
+          blender -b --python-exit-code 1 --python "$RUNNER_TEMP/convert.py"
+      - name: Otimizar modelos para WebGL
+        shell: bash
+        run: |
+          npm install --global @gltf-transform/cli@4
+          for raw in output/*-raw.glb; do
+            test -f "$raw"
+            target="${raw%-raw.glb}.glb"
+            gltf-transform optimize "$raw" "$target" --compress meshopt --texture-compress webp --texture-size 1024 --simplify-ratio 0.65
+            gltf-transform inspect "$target" > "${target%.glb}-inspect.txt"
+            rm "$raw"
+          done
+          printf '%s\n' 'Amazon Lumberyard Bistro — Amazon Lumberyard / ORCA (2017), CC BY 4.0.' 'Source: https://developer.nvidia.com/orca/amazon-lumberyard-bistro' 'License: https://creativecommons.org/licenses/by/4.0/' 'Changes: FBX to GLB, resized textures, mesh simplification and compression.' > output/CREDITOS.txt
+          ls -lh output
+      - name: Disponibilizar arquivos de conversão
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bistro-WebGL
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
