@@ -14,8 +14,9 @@ jobs:
       - name: Instalar Blender
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y blender
-          blender --version
+          sudo apt-get install -y blender python3-numpy python3-pil
+          /usr/bin/blender --version
+          /usr/bin/blender -b --python-exit-code 1 --python-expr "import sys; sys.path.append('/usr/lib/python3/dist-packages'); import numpy; import io_scene_fbx.import_fbx; print('FBX dependency test passed:', numpy.__version__)"
       - name: Baixar arquivo original da Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,6 +39,8 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/convert.py" <<'PY'
           import bpy, os, pathlib, sys, json
+          sys.path.append('/usr/lib/python3/dist-packages')
+          import numpy
           root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "bistro"
           out = pathlib.Path.cwd() / "output"
           files = [p for p in root.rglob("*") if p.is_file()]
@@ -84,7 +87,7 @@ jobs:
               raise RuntimeError("Nenhum FBX Bistro encontrado")
           (out/"conversion-report.json").write_text(json.dumps(report, indent=2))
           PY
-          blender -b --python-exit-code 1 --python "$RUNNER_TEMP/convert.py"
+          /usr/bin/blender -b --python-exit-code 1 --python "$RUNNER_TEMP/convert.py"
       - name: Otimizar modelos para WebGL
         shell: bash
         run: |
