@@ -1,0 +1,42 @@
+name: Publicar mapa Bistro
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bistro-publish.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: Bistro-WebGL
+          run-id: 47001409833
+          github-token: ${{ github.token }}
+          path: assets/bistro
+      - name: Validar e publicar os GLBs
+        run: |
+          python - <<'PY'
+          import pathlib, struct, json
+          for p in pathlib.Path('assets/bistro').glob('*.glb'):
+              b=p.read_bytes()
+              assert b[:4]==b'glTF' and struct.unpack_from('<I',b,8)[0]==len(b),p
+              assert len(b)<100*1024*1024,p
+              j=json.loads(b[20:20+struct.unpack_from('<I',b,12)[0]])
+              print(p,len(b),len(j.get('meshes',[])),len(j.get('images',[])))
+          assert pathlib.Path('assets/bistro/Bistro-exterior.glb').exists()
+          assert pathlib.Path('assets/bistro/Bistro-interior.glb').exists()
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/bistro/Bistro-*.glb assets/bistro/CREDITOS.txt assets/bistro/conversion-report.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish optimized Bistro 3D assets"
+            git push origin HEAD:main
+          fi
