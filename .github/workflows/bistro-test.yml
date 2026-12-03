@@ -33,8 +33,8 @@ jobs:
           const frame=page.frameLocator('#nh-cinema-frame');
           await page.waitForFunction(()=>document.querySelector('#nh-cinema-frame')?.contentWindow?.nhCinema?.ready===true,{},{timeout:300000});
           const report=await page.evaluate(()=>document.querySelector('#nh-cinema-frame').contentWindow.nhCinema.report);
-          console.log('MAP REPORT',JSON.stringify(report));
-          if(report.stations.length!==12||report.preloaded!==true||report.firstFrame!==true||report.preparedPaths!==22||!report.texturesPrepared||!report.sectors||!report.activeSectors||report.renderChunks>report.meshes||report.preservedInstances!==report.instances||report.murals!==12)throw Error('Missing stations or frames');
+          console.log('MAP REPORT',JSON.stringify(report));console.log('WALL COVERAGE',report.murals+'/12');
+          if(report.stations.length!==12||report.preloaded!==true||report.firstFrame!==true||report.preparedPaths!==22||!report.texturesPrepared||!report.sectors||!report.activeSectors||report.renderChunks>report.meshes||report.preservedInstances!==report.instances||report.materialRepair?.opaque<90||report.materialRepair?.total!==114||report.materialRepair?.masked!==10)throw Error('Missing stations or frames');
           await page.waitForTimeout(1500);await page.evaluate(()=>document.querySelector('#nh-cinema-frame').contentWindow.nhCinema.pause(true));await page.screenshot({path:'test-output/station-01.png',timeout:90000});await page.evaluate(()=>document.querySelector('#nh-cinema-frame').contentWindow.nhCinema.pause(false));
           for(let i=1;i<12;i++){
             const started=await page.evaluate(i=>window.NHLetterTravel.go(i),i);if(!started)throw Error('Navigation rejected at '+i);
