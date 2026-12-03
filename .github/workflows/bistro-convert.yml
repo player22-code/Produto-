@@ -21,7 +21,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/bistro" output
-          gh release download 'cenário-3d-v1' --repo "$GITHUB_REPOSITORY" --pattern 'Bistro_v5_2.zip' --dir "$RUNNER_TEMP"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 30
+          tag="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(any(.assets[]?; .name == "Bistro_v5_2.zip")) | .tag_name' | sed -n '1p')"
+          if [ -z "$tag" ]; then
+            echo "::error::Nenhuma release contém Bistro_v5_2.zip"
+            exit 1
+          fi
+          echo "Release localizada: $tag"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'Bistro_v5_2.zip' --dir "$RUNNER_TEMP" --clobber
+          test -s "$RUNNER_TEMP/Bistro_v5_2.zip"
+          ls -lh "$RUNNER_TEMP/Bistro_v5_2.zip"
           unzip -q "$RUNNER_TEMP/Bistro_v5_2.zip" -d "$RUNNER_TEMP/bistro"
           find "$RUNNER_TEMP/bistro" -iname '*.fbx' -print
       - name: Converter exterior e interior em GLB
