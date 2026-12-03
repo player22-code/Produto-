@@ -1,0 +1,4 @@
+Amazon Lumberyard Bistro — Amazon Lumberyard / ORCA (2017), CC BY 4.0.
+Source: https://developer.nvidia.com/orca/amazon-lumberyard-bistro
+License: https://creativecommons.org/licenses/by/4.0/
+Changes: FBX to GLB, resized textures, mesh simplification and compression.

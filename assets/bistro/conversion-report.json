@@ -1,0 +1,14 @@
+{
+  "exterior": {
+    "source": "BistroExterior.fbx",
+    "mesh_objects": 1296,
+    "images": 537,
+    "missing_images": []
+  },
+  "interior": {
+    "source": "BistroInterior_Wine.fbx",
+    "mesh_objects": 1415,
+    "images": 270,
+    "missing_images": []
+  }
+}
