@@ -11,7 +11,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {computeBoundsTree,acceleratedRaycast} from 'three-mesh-bvh';
 THREE.BufferGeometry.prototype.computeBoundsTree=computeBoundsTree;THREE.Mesh.prototype.raycast=acceleratedRaycast;
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),ease=x=>{x=clamp(x);return x*x*x*(10+x*(-15+6*x))};
-const lite=new URLSearchParams(location.search).get('lite')==='1';const scene=new THREE.Scene();scene.background=new THREE.Color(0xb2c0c5);scene.fog=new THREE.Fog(0xb2c0c5,5,16);
+const lite=new URLSearchParams(location.search).get('lite')==='1';const scene=new THREE.Scene();scene.background=new THREE.Color(0xb2c0c5);scene.fog=new THREE.Fog(0xb2c0c5,13,32);
 const renderer=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true,powerPreference:lite?'low-power':'default'});renderer.domElement.id='nhRealScene';renderer.domElement.dataset.active='1';document.body.append(renderer.domElement);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.shadowMap.enabled=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 const camera=new THREE.PerspectiveCamera(51,innerWidth/innerHeight,.035,75);scene.environmentIntensity=.48;
 scene.add(new THREE.HemisphereLight(0xf0f4ff,0x8b7567,1.9));
@@ -57,25 +57,26 @@ async function prepareBoundaryFog(){
 const boundaryMaterials=new WeakSet(),clearShot={value:0},clearFocus={value:new THREE.Vector2()},clearRadius={value:5};
 function applyBoundaryFog(m){if(!m||!boundaryFog||boundaryMaterials.has(m))return;boundaryMaterials.add(m);const old=m.onBeforeCompile;m.onBeforeCompile=function(shader,r){old?.call(this,shader,r);shader.uniforms.nhEdgeMap={value:boundaryFog.tex};shader.uniforms.nhEdgeRect={value:boundaryFog.rect};shader.uniforms.nhClearShot=clearShot;shader.uniforms.nhClearFocus=clearFocus;shader.uniforms.nhClearRadius=clearRadius;
  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 nhEdgeWorld;').replace('#include <project_vertex>','#include <project_vertex>\nvec4 nhEdgeP = vec4(transformed,1.0);\n#ifdef USE_INSTANCING\nnhEdgeP=instanceMatrix*nhEdgeP;\n#endif\nnhEdgeWorld=(modelMatrix*nhEdgeP).xz;');
- shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 nhEdgeWorld;\nuniform sampler2D nhEdgeMap;\nuniform vec4 nhEdgeRect;\nuniform float nhClearShot;\nuniform vec2 nhClearFocus;\nuniform float nhClearRadius;').replace('gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,nhFog);','vec2 nhEdgeUV=(nhEdgeWorld-nhEdgeRect.xy)/nhEdgeRect.zw;\nfloat nhEdgeDistance=texture2D(nhEdgeMap,clamp(nhEdgeUV,vec2(0.0),vec2(1.0))).r;\nfloat nhEdgeFog=1.0-smoothstep(0.13,0.85,nhEdgeDistance);\nfloat nhLocal=1.0-smoothstep(nhClearRadius*0.55,nhClearRadius,distance(nhEdgeWorld,nhClearFocus));\nfloat nhClear=nhClearShot*nhLocal;\nfloat nhBorder=1.0-smoothstep(0.005,0.09,nhEdgeDistance);\nnhEdgeFog=mix(nhEdgeFog,max(nhBorder*0.18,nhEdgeFog*0.06),nhClear);\nnhFog=max(nhFog,nhEdgeFog);\ngl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,nhFog);');
- };m.customProgramCacheKey=()=> 'bistro-boundary-fog-v16';m.needsUpdate=true}
-let fogFloor=null;function createFogHorizon(){const g=new THREE.PlaneGeometry(1800,1800);const m=new THREE.MeshBasicMaterial({color:scene.background.clone(),fog:false,toneMapped:false,depthWrite:true});fogFloor=new THREE.Mesh(g,m);fogFloor.rotation.x=-Math.PI/2;fogFloor.position.y=-1.1;scene.add(fogFloor);report.fog={near:5,far:16,radial:true,horizon:true,worldBoundary:true}}
+ shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 nhEdgeWorld;\nuniform sampler2D nhEdgeMap;\nuniform vec4 nhEdgeRect;\nuniform float nhClearShot;\nuniform vec2 nhClearFocus;\nuniform float nhClearRadius;').replace('gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,nhFog);','vec2 nhEdgeUV=(nhEdgeWorld-nhEdgeRect.xy)/nhEdgeRect.zw;\nfloat nhEdgeDistance=texture2D(nhEdgeMap,clamp(nhEdgeUV,vec2(0.0),vec2(1.0))).r;\nfloat nhEdgeFog=1.0-smoothstep(0.025,0.30,nhEdgeDistance);\nfloat nhLocal=1.0-smoothstep(nhClearRadius*0.70,nhClearRadius,distance(nhEdgeWorld,nhClearFocus));\nfloat nhClear=nhClearShot*nhLocal;\nfloat nhNearGuard=smoothstep(5.0,12.0,nhDistance);\nnhEdgeFog*=nhNearGuard;\nnhEdgeFog*=1.0-nhClear;\nnhFog=max(nhFog,nhEdgeFog);\nnhFog*=1.0-nhClear*(1.0-smoothstep(12.0,25.0,nhDistance));\ngl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,nhFog);');
+ };m.customProgramCacheKey=()=> 'bistro-boundary-fog-v17';m.needsUpdate=true}
+let fogFloor=null;function createFogHorizon(){const g=new THREE.PlaneGeometry(1800,1800);const m=new THREE.MeshBasicMaterial({color:scene.background.clone(),fog:false,toneMapped:false,depthWrite:true});fogFloor=new THREE.Mesh(g,m);fogFloor.rotation.x=-Math.PI/2;fogFloor.position.y=-1.1;scene.add(fogFloor);report.fog={near:13,far:32,radial:true,horizon:true,worldBoundary:true}}
 let fogAt=0,fogTarget=16;
 function edgeClearance(p){if(!boundaryFog)return 16;const {rect,w,h,pixels}=boundaryFog,u=(p.x-rect.x)/rect.z,v=(p.z-rect.y)/rect.w;if(u<0||v<0||u>=1||v>=1)return 0;return pixels[(Math.floor(v*h)*w+Math.floor(u*w))*4]/255*12}
 function adjustFog(now,dt){
  const focus=stops[1]?.look;
  let weight=0;
  if(!transition&&current===1)weight=1;
- else if(transition){const u=clamp(transition.elapsed/transition.duration);if(transition.to===1)weight=ease((u-.64)/.36);else if(transition.from===1)weight=1-ease(u/.28)}
- if(focus){clearFocus.value.set(focus.x,focus.z);clearRadius.value=clamp(camera.position.distanceTo(focus)+2.2,4.2,8.5)}
- clearShot.value+=(weight-clearShot.value)*(1-Math.exp(-dt*5));
- if(now-fogAt>180){fogAt=now;fogTarget=clamp(edgeClearance(camera.position)+5.5,5.5,16)}
- const localFar=focus?clamp(camera.position.distanceTo(focus)+8,12,20):16;
- const far=THREE.MathUtils.lerp(fogTarget,Math.max(fogTarget,localFar),clearShot.value);
- scene.fog.far=far<scene.fog.far?far:scene.fog.far+(far-scene.fog.far)*(1-Math.exp(-dt*3));
- scene.fog.near=THREE.MathUtils.lerp(Math.min(5,scene.fog.far*.30),Math.min(scene.fog.far*.72,focus?camera.position.distanceTo(focus)+1.5:7),clearShot.value);
+ else if(transition){const u=clamp(transition.elapsed/transition.duration);if(transition.to===1)weight=ease((u-.42)/.45);else if(transition.from===1)weight=1-ease(u/.38)}
+ if(focus){clearFocus.value.set(focus.x,focus.z);clearRadius.value=clamp(camera.position.distanceTo(focus)+7,12,20)}
+ clearShot.value+= (weight-clearShot.value)*(1-Math.exp(-dt*7));
+ if(!transition&&current===1)clearShot.value=1;
+ if(now-fogAt>180){fogAt=now;fogTarget=clamp(edgeClearance(camera.position)+20,24,32)}
+ const far=THREE.MathUtils.lerp(fogTarget,42,clearShot.value);
+ scene.fog.far+=(far-scene.fog.far)*(1-Math.exp(-dt*4));
+ scene.fog.near=THREE.MathUtils.lerp(13,26,clearShot.value);
  report.fogFar=scene.fog.far;report.slide2FogClearance=clearShot.value;
 }
+
 async function buildSectors(){let n=0;for(const mesh of allMeshes){const bounds=new THREE.Box3().setFromObject(mesh);if(bounds.isEmpty())continue;for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){applyRadialFog(m);applyBoundaryFog(m)}const textures=new Set();for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material])if(m)for(const value of Object.values(m))if(value?.isTexture)textures.add(value);sectors.set(mesh.uuid,{mesh,bounds,textures,active:true,keepUntil:0,chunks:1});mesh.frustumCulled=true;if(mesh.isInstancedMesh){mesh.computeBoundingBox();mesh.computeBoundingSphere()}if(++n%12===0)await tick()}report.sectors=sectors.size;report.renderChunks=sectors.size;report.preservedInstances=allMeshes.filter(m=>m.isInstancedMesh).reduce((a,m)=>a+m.count,0);map.visible=true;updateSectors(true)}
 let sectorLast=0;function updateSectors(force=false){const now=performance.now(),pos=camera.position;if(!force&&lastSectorPosition.distanceToSquared(pos)<.36&&now-sectorLast<400)return;sectorLast=now;lastSectorPosition.copy(pos);let active=0,changed=false;const next=transition?transition.curve.getPointAt(Math.min(1,ease(transition.elapsed/transition.duration)+.10)).add(V(0,1.72,0)):pos;for(const c of sectors.values()){const distance=c.bounds.distanceToPoint(pos),future=c.bounds.distanceToPoint(next);if(distance<showDistance||future<showDistance){c.keepUntil=now+1500}const enabled=distance<hideDistance||now<c.keepUntil;if(!c.mesh.visible)c.mesh.visible=true;c.active=true;active++}report.activeSectors=active;report.activeChunks=active;report.visibilityMode='original meshes + native frustum culling';if(changed)sectorDirty=true}
 function primeTexture(t){if(gpuTextures.has(t))return;renderer.initTexture(t);gpuTextures.add(t);textureQueue.delete(t)}function primeNearby(){report.gpuTextures=renderer.info.memory.textures}
