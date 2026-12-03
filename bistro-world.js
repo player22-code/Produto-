@@ -48,7 +48,7 @@ function extendSlide2Street(land,outside,w,h,minX,minZ,step){
  for(let z=h-1;z>=0;z--)for(let x=w-1;x>=0;x--){const i=z*w+x;for(const [dx,dz] of [[1,0],[0,1],[1,1],[-1,1]]){const xx=x+dx,zz=z+dz;if(xx<0||zz<0||xx>=w||zz>=h)continue;const j=zz*w+xx,c=d[j]+Math.hypot(dx,dz)*step;if(c<d[i]){d[i]=c;nearest[i]=nearest[j]}}}
  const batches=new Map(),extended=new Uint8Array(N);let tiles=0;
  function sample(i){const n=nearest[i];if(n<0)return null;if(!samples.has(n)){const x=n%w,z=Math.floor(n/w);samples.set(n,streetSample(minX+x*step,minZ+z*step))}return samples.get(n)}
- function fadeAt(i){return ease(clamp((d[i]-(limit-2.7))/2.7))}
+ function fadeAt(i){const x=minX+(i%w)*step,z=minZ+Math.floor(i/w)*step,rad=Math.min(Math.hypot(x-focus.x,z-focus.z),Math.hypot(x-eye.x,z-eye.z));return Math.max(ease(clamp((d[i]-(limit-2.7))/2.7)),ease(clamp((rad-18)/3.5)))}
  // Triangulate only exterior cells, with a small underlap beneath the original paving.
  for(let z=1;z<h-2;z++)for(let x=1;x<w-2;x++){const ids=[z*w+x,z*w+x+1,(z+1)*w+x,(z+1)*w+x+1];if(!ids.some(i=>outside[i]&&d[i]<=limit)||ids.some(i=>nearest[i]<0||d[i]>limit+step*1.45))continue;const wx=minX+(x+.5)*step,wz=minZ+(z+.5)*step;if(Math.min(Math.hypot(wx-focus.x,wz-focus.z),Math.hypot(wx-eye.x,wz-eye.z))>23)continue;
  const sh=ids.map(sample);if(sh.some(h=>!h))continue;const mid=sh[0],base=Array.isArray(mid.object.material)?mid.object.material[mid.face?.materialIndex||0]:mid.object.material;if(!base)continue;
